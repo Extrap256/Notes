@@ -3,10 +3,11 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Notes.Application.Interfaces.Infrastructure;
 using Notes.Application.Models;
-using Notes.Infrastructure.Exceptions;
+using Notes.Infrastructure.JWTOptions;
 
 namespace Notes.Infrastructure.Services
 {
@@ -22,28 +23,19 @@ namespace Notes.Infrastructure.Services
         private readonly int _accessTokenMinutes;
         private readonly int _refreshTokenDays;
 
-        public TokenGenerator(IConfiguration configuration, IDateTimeProvider clock)
+        public TokenGenerator(IOptions<JwtOptions> options, IDateTimeProvider clock)
         {
             _clock = clock;
 
-            var secret = configuration["Jwt:Secret"]
-                ?? throw new ConfigurationException("Не задан Jwt:Secret");
+            var jwt = options.Value;
+            var keyBytes = Encoding.UTF8.GetBytes(jwt.Secret);
 
-            var keyBytes = Encoding.UTF8.GetBytes(secret);
-            if (keyBytes.Length < 32)
-                throw new ConfigurationException(
-                    "Jwt:Secret должен быть не короче 32 байт для HS256");
+            _credentials = new SigningCredentials(new SymmetricSecurityKey(keyBytes), SecurityAlgorithms.HmacSha256);
 
-            _credentials = new SigningCredentials(
-                new SymmetricSecurityKey(keyBytes), SecurityAlgorithms.HmacSha256);
-
-            _issuer = configuration["Jwt:Issuer"]
-                ?? throw new ConfigurationException("Не задан Jwt:Issuer");
-            _audience = configuration["Jwt:Audience"]
-                ?? throw new ConfigurationException("Не задан Jwt:Audience");
-
-            _accessTokenMinutes = ReadPositiveInt(configuration["Jwt:AccessTokenMinutes"], 30);
-            _refreshTokenDays = ReadPositiveInt(configuration["Jwt:RefreshTokenDays"], 7);
+            _issuer = jwt.Issuer;
+            _audience = jwt.Audience;
+            _accessTokenMinutes = jwt.AccessTokenMinutes;
+            _refreshTokenDays = jwt.RefreshTokenDays;
         }
 
         public AccessTokenModel GenerateAccessToken(Guid userId)
@@ -75,8 +67,5 @@ namespace Notes.Infrastructure.Services
 
             return new RefreshTokenIssueModel(token, expiresAt);
         }
-
-        private static int ReadPositiveInt(string? raw, int fallback)
-            => int.TryParse(raw, out var value) && value > 0 ? value : fallback;
     }
 }
