@@ -10,7 +10,7 @@ using Notes.Infrastructure.Services;
 
 namespace Notes.Infrastructure
 {
-    public static class ServicesRegistrator
+    public static class InfrastructureServicesRegistrator
     {
         public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
         {

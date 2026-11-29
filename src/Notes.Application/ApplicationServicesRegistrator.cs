@@ -4,7 +4,7 @@ using Notes.Application.Services;
 
 namespace Notes.Application
 {
-    public static class ServicesRegistrator
+    public static class ApplicationServicesRegistrator
     {
         public static IServiceCollection AddApplication(this IServiceCollection services)
         {
