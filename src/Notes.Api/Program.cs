@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Notes.Api.Endpoints;
 using Notes.Api.ExceptionHandling;
 using Notes.Api.Extensions;
 using Notes.Application;
@@ -108,11 +109,10 @@ builder.Services.AddAuthorizationBuilder()
         .RequireAuthenticatedUser()
         .Build());
 
-
 var app = builder.Build();
 
-app.UseExceptionHandler();
 
+app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
@@ -120,5 +120,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapAuthEndopints();
 
 app.Run();
