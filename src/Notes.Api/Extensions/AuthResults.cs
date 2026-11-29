@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using static System.Net.WebRequestMethods;
 
 namespace Notes.Api.Extensions
 {
@@ -18,7 +17,7 @@ namespace Notes.Api.Extensions
                 title: title,
                 extensions: new Dictionary<string, object?>()
                 {
-                    ["traceId"] = Activity.Current?.Id ?? http.TraceIdentifier,
+                    ["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier,
                     ["errorCode"] = errorCode
                 });
         }
