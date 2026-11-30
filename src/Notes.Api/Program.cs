@@ -1,6 +1,7 @@
 using Notes.Api.ExceptionHandling;
 using Notes.Application;
 using Notes.Infrastructure;
+using Notes.Infrastructure.Data;
 
 var builder = WebApplication.CreateBuilder();
 
@@ -23,6 +24,9 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 
 var app = builder.Build();
+
+
+await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
 
