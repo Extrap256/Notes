@@ -3,7 +3,7 @@ using Notes.Application;
 using Notes.Infrastructure;
 using Notes.Infrastructure.Data;
 
-var builder = WebApplication.CreateBuilder();
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails(options =>
 {
