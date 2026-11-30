@@ -21,7 +21,7 @@ namespace Notes.Api.Endpoints
                 .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.LoginRequest>>();
 
             auth.MapPost("/refresh", Refresh)
-                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.LoginRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.RefreshRequest>>();
         }
 
 
@@ -49,7 +49,7 @@ namespace Notes.Api.Endpoints
 
 
         private static async Task<IResult> Login(
-            Contracts.Requests.Auth.RegisterRequest request,
+            Contracts.Requests.Auth.LoginRequest request,
             IAuthService authService,
             IDateTimeProvider dateTimeProvider,
             HttpContext context,
