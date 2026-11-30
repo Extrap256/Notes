@@ -22,6 +22,11 @@ namespace Notes.Infrastructure
                 .Bind(configuration.GetSection(JwtOptions.SectionName))
                 .ValidateOnStart();
 
+            services.AddOptions<DatabaseOptions>()
+                .Bind(configuration.GetSection(DatabaseOptions.SectionName))
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+
             services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
 
             services.AddDbContext<NotesServerDBContext>(options => options.UseNpgsql(connectionString));
