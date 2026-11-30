@@ -25,6 +25,13 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+//if (app.Environment.IsDevelopment())
+//{
+//    Console.WriteLine("Текущая среда: Development");
+//}
+
+//var dbOptions = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+//app.Logger.LogInformation("AutoMigrate: {AutoMigrate}", dbOptions.AutoMigrate);
 
 await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 

@@ -35,6 +35,7 @@ namespace Notes.Infrastructure.Data
                 {
                     await bd.Database.MigrateAsync(ct);
                     logger.LogInformation("Миграции БД прошли успешно");
+                    return;
                 }
                 catch (NpgsqlException ex) when (ex.IsTransient && attempt < maxAttempts)
                 {
