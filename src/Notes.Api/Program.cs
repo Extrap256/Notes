@@ -8,9 +8,10 @@ using Notes.Api.ExceptionHandling;
 using Notes.Api.Extensions;
 using Notes.Application;
 using Notes.Infrastructure;
+using Notes.Infrastructure.Data;
 using Notes.Infrastructure.JWTOptions;
 
-var builder = WebApplication.CreateBuilder();
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails(options =>
 {
@@ -111,6 +112,15 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
+//if (app.Environment.IsDevelopment())
+//{
+//    Console.WriteLine("Текущая среда: Development");
+//}
+
+//var dbOptions = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+//app.Logger.LogInformation("AutoMigrate: {AutoMigrate}", dbOptions.AutoMigrate);
+
+await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
 
