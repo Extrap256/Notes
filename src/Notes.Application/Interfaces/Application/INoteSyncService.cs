@@ -33,6 +33,14 @@ namespace Notes.Application.Interfaces.Application
         public Task<List<Note>?> GetAllNotesByUserAsync(Guid userId, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Возвращает список заметок пользователя
+        /// </summary>
+        /// <param name="userId">Id пользователя</param>
+        /// <param name="Since">Фильтр для последнего обновления</param>
+        /// <returns>Лист заметок пользователя или null, если пользователя не существует</returns>
+        public Task<List<Note>?> GetAllNotesByUserAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Выдает заметку по id
         /// </summary>
         /// <param name="noteId">Id заметки</param>
@@ -54,5 +62,13 @@ namespace Notes.Application.Interfaces.Application
         /// <param name="userId">Id пользователя</param>
         /// <returns>Список заметок или null, если пользователь не найден</returns>
         public Task<List<Note>?> GetAllDeletedAsync(Guid userId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Возвращает список всех удаленных заметок пользователя
+        /// </summary>
+        /// <param name="userId">Id пользователя</param>
+        /// <param name="Since">Фильтр для последнего обновления</param>
+        /// <returns>Список заметок или null, если пользователь не найден</returns>
+        public Task<List<Note>?> GetAllDeletedAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default);
     }
 }
