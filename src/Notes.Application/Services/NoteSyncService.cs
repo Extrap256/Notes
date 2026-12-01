@@ -55,6 +55,18 @@ namespace Notes.Application.Services
             return deletedList;
         }
 
+        public async Task<List<Note>?> GetAllDeletedAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default)
+        {
+            var user = await _userStorage.GetUserByIdAsync(userId, cancellationToken);
+
+            if (user == null)
+                return null;
+
+            var deletedList = await _noteStorage.GetDeletedNotesAsync(userId, since, cancellationToken);
+
+            return deletedList;
+        }
+
         public async Task<List<Note>?> GetAllNotesByUserAsync(Guid userId, CancellationToken cancellationToken = default)
         {
             var user = await _userStorage.GetUserByIdAsync(userId, cancellationToken);
@@ -63,6 +75,18 @@ namespace Notes.Application.Services
                 return null;
 
             var notes = await _noteStorage.GetNotesListAsync(userId, cancellationToken);
+
+            return notes;
+        }
+
+        public async Task<List<Note>?> GetAllNotesByUserAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default)
+        {
+            var user = await _userStorage.GetUserByIdAsync(userId, cancellationToken);
+
+            if (user == null)
+                return null;
+
+            var notes = await _noteStorage.GetNotesListAsync(userId, since, cancellationToken);
 
             return notes;
         }

@@ -39,6 +39,23 @@ namespace Notes.Infrastructure.Tests.Services
             return note;
         }
 
+        private async Task<Note> SeedNoteAsync(
+            Guid userId,
+            DateTime updateAt,
+            string title = "Заголовок",
+            string content = "Содержимое",
+            bool isDeleted = false)
+        {
+            var note = new Note(userId, title, content, isDeleted: isDeleted);
+            var storaged = ConvertEntities.ToStorageEntity(note);
+            storaged.UpdatedAt = updateAt;
+
+            await DbContext.Notes.AddAsync(storaged);
+            await DbContext.SaveChangesAsync();
+            DbContext.ChangeTracker.Clear();
+            return note;
+        }
+
         // AddNoteAsync
 
         [Fact]
@@ -352,6 +369,21 @@ namespace Notes.Infrastructure.Tests.Services
             Assert.False(result[0].IsDeleted);
         }
 
+        [Fact]
+        public async Task GetNotesListAsync_MixedNotes_ReturnsOnlyActiveRecentlyChanges()
+        {
+            var user = await CreateUserAsync();
+            await SeedNoteAsync(user.Id, "Активная");
+            await SeedNoteAsync(user.Id, DateTime.UtcNow.AddDays(-3), "Активная старая");
+            await SeedNoteAsync(user.Id, "Удаленная", isDeleted: true);
+            await SeedNoteAsync(user.Id, DateTime.UtcNow.AddDays(-3), "Удаленная старая", isDeleted: true);
+
+            var result = await _noteStorage.GetNotesListAsync(user.Id, DateTime.UtcNow.AddDays(-1));
+
+            Assert.Single(result);
+            Assert.False(result[0].IsDeleted);
+        }
+
         // GetDeletedNotesAsync
 
         [Fact]
@@ -391,6 +423,22 @@ namespace Notes.Infrastructure.Tests.Services
 
             Assert.NotNull(result);
             Assert.Empty(result);
+        }
+
+        [Fact]
+        public async Task GetDeletedNotesAsync_SinceTest_ReturnOnlyDeletedRecentlyNotes()
+        {
+            var user = await CreateUserAsync();
+
+            await SeedNoteAsync(user.Id, "Удаленная1", isDeleted: true);
+            await SeedNoteAsync(user.Id, "Активная2");
+            await SeedNoteAsync(user.Id, DateTime.UtcNow.AddDays(-3), "Активная3 старая");
+            await SeedNoteAsync(user.Id, DateTime.UtcNow.AddDays(-3), "удаленная старая", isDeleted: true);
+
+            var result = await _noteStorage.GetDeletedNotesAsync(user.Id, DateTime.UtcNow.AddDays(-1));
+
+            Assert.NotNull(result);
+            Assert.Single(result);
         }
     }
 }
