@@ -72,7 +72,23 @@ namespace Notes.Infrastructure.Services
 
             return await notesFromStorage.Select(x => ConvertEntities.ToDomainEntity(x))
                                          .ToListAsync(cancellationToken);
+        }
 
+        public async Task<List<Note>> GetNotesListAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default)
+        {
+            var notes = await _dbContext.Notes
+                .Where(x => x.UserId == userId && x.DeletedAt == null && x.UpdatedAt > since)
+                .ToListAsync(cancellationToken);
+
+            return notes.Select(x => ConvertEntities.ToDomainEntity(x)).ToList();
+        }
+
+        public async Task<List<Note>> GetDeletedNotesAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default)
+        {
+            var notesFromStorage = _dbContext.Notes.Where(x => x.UserId == userId && x.DeletedAt != null && x.UpdatedAt > since);
+
+            return await notesFromStorage.Select(x => ConvertEntities.ToDomainEntity(x))
+                                         .ToListAsync(cancellationToken);
         }
     }
 }
