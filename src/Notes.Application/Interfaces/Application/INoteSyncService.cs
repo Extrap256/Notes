@@ -36,7 +36,7 @@ namespace Notes.Application.Interfaces.Application
         /// Возвращает список заметок пользователя
         /// </summary>
         /// <param name="userId">Id пользователя</param>
-        /// <param name="Since">Фильтр для последнего обновления</param>
+        /// <param name="since">Фильтр для последнего обновления</param>
         /// <returns>Лист заметок пользователя или null, если пользователя не существует</returns>
         public Task<List<Note>?> GetAllNotesByUserAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default);
 
@@ -67,7 +67,7 @@ namespace Notes.Application.Interfaces.Application
         /// Возвращает список всех удаленных заметок пользователя
         /// </summary>
         /// <param name="userId">Id пользователя</param>
-        /// <param name="Since">Фильтр для последнего обновления</param>
+        /// <param name="since">Фильтр для последнего обновления</param>
         /// <returns>Список заметок или null, если пользователь не найден</returns>
         public Task<List<Note>?> GetAllDeletedAsync(Guid userId, DateTime since, CancellationToken cancellationToken = default);
     }
