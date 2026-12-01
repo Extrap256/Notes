@@ -61,6 +61,16 @@ namespace Notes.Application.Tests
                     _notes[index] = note;
                     return true;
                 });
+
+            _noteStorage
+                .Setup(s => s.GetNotesListAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid userId, DateTime since, CancellationToken _) =>
+                    _notes.Where(n => n.UserId == userId && !n.IsDeleted && n.UpdatedAt >= since).ToList());
+
+            _noteStorage
+                .Setup(s => s.GetDeletedNotesAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid userId, DateTime since, CancellationToken _) =>
+                    _notes.Where(n => n.UserId == userId && n.IsDeleted && n.UpdatedAt >= since).ToList());
         }
 
         private Guid GivenExistingUser()
@@ -80,6 +90,20 @@ namespace Notes.Application.Tests
             bool isDeleted = false)
         {
             var note = new Note(userId, title, content, version, isDeleted);
+            _notes.Add(note);
+            return note;
+        }
+
+        private Note GivenNote(
+            Guid userId,
+            DateTime updatedAt,
+            string title = Title,
+            string content = Content,
+            int version = 1,
+            bool isDeleted = false)
+        {
+            var note = new Note(userId, title, content, version, isDeleted);
+            note = Note.Reconstruct(note.Id, note.UserId, note.Title, note.Content, updatedAt, updatedAt, note.Version, note.IsDeleted);
             _notes.Add(note);
             return note;
         }
@@ -571,6 +595,24 @@ namespace Notes.Application.Tests
             _noteStorage.Verify(s => s.GetNotesListAsync(userId, cts.Token), Times.Once);
         }
 
+        [Fact]
+        public async Task GetAllNotesByUserAsync_SinceTest_ReturnOnlyRecentlyChanged()
+        {
+            var userId = GivenExistingUser();
+            var strangerId = GivenExistingUser();
+
+            var active1 = GivenNote(userId, "Заметка 1");
+            GivenNote(userId, DateTime.UtcNow.AddDays(-3), "Заметка 2");
+            GivenNote(userId, "Удаленная", isDeleted: true);
+            GivenNote(userId, DateTime.UtcNow.AddDays(-3), "Удаленная старая", isDeleted: true);
+
+            var result = await _sut.GetAllNotesByUserAsync(userId, DateTime.UtcNow.AddDays(-1));
+
+            Assert.NotNull(result);
+            Assert.Single(result);
+            Assert.Contains(result, n => n.Id == active1.Id);
+        }
+
         // ---------- GetAllDeletedAsync ----------
 
         [Fact]
@@ -621,6 +663,24 @@ namespace Notes.Application.Tests
 
             _userStorage.Verify(s => s.GetUserByIdAsync(userId, cts.Token), Times.Once);
             _noteStorage.Verify(s => s.GetDeletedNotesAsync(userId, cts.Token), Times.Once);
+        }
+
+        [Fact]
+        public async Task GetAllDeletedAsync_SinceTest_ReturnOnlyRecentlyChangedDeleted()
+        {
+            var userId = GivenExistingUser();
+            var strangerId = GivenExistingUser();
+
+            GivenNote(userId, "Заметка 1");
+            GivenNote(userId, DateTime.UtcNow.AddDays(-3), "Заметка 2");
+            var deleted = GivenNote(userId, "Удаленная", isDeleted: true);
+            GivenNote(userId, DateTime.UtcNow.AddDays(-3), "Удаленная старая", isDeleted: true);
+
+            var result = await _sut.GetAllDeletedAsync(userId, DateTime.UtcNow.AddDays(-1));
+
+            Assert.NotNull(result);
+            Assert.Single(result);
+            Assert.Contains(result, n => n.Id == deleted.Id);
         }
     }
 }
