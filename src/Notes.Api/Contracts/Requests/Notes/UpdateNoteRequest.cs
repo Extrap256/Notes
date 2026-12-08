@@ -14,6 +14,6 @@ namespace Notes.Api.Contracts.Requests.Notes
 
         [Required]
         [Range(1, int.MaxValue)]
-        public int Version { get; set; } = 0;
+        public int Version { get; set; }
     }
 }
