@@ -13,16 +13,6 @@ using Notes.Infrastructure.JWTOptions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        var traceId = System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
-
-        context.ProblemDetails.Extensions.TryAdd("traceId", traceId);
-    };
-});
-
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddOpenApi();
@@ -103,6 +93,31 @@ var app = builder.Build();
 await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
+
+app.UseStatusCodePages(async context =>
+{
+    var http = context.HttpContext;
+
+    if (http.Response.HasStarted)
+        return;
+
+    var status = http.Response.StatusCode;
+
+    if (status < 400)
+        return;
+
+    var result = status switch
+    {
+        400 => ErrorResults.Validation("Некорректный запрос"),
+        401 => ErrorResults.Unauthorized("Требуется аутентификация"),
+        403 => ErrorResults.Forbidden("Доступ запрещён"),
+        404 => ErrorResults.NotFound("Ресурс не найден"),
+        409 => ErrorResults.Conflict("Конфликт запроса"),
+        _ => ErrorResults.Internal("Произошла непредвиденная ошибка")
+    };
+
+    await result.ExecuteAsync(http);
+});
 
 if (app.Environment.IsDevelopment())
 {
