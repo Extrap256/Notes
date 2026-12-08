@@ -4,7 +4,7 @@
         Guid Id,
         string Title,
         string Content,
-        bool isDeleted,
+        bool IsDeleted,
         DateTime CreatedAt,
         DateTime UpdatedAt,
         int Version);
