@@ -75,17 +75,10 @@ builder.Services
                     return;
 
                 context.HandleResponse();
-
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.Headers.WWWAuthenticate = "Bearer";
 
-                await AuthProblems.Write(
-                    context.HttpContext,
-                    StatusCodes.Status401Unauthorized,
-                    "Требуется аутентификация",
-                    "Отсутствующий или недействительный токен",
-                    "unauthorized");
-
+                await ErrorResults.Unauthorized("Отсутствующий или недействитеьный токен")
+                    .ExecuteAsync(context.HttpContext);
             },
 
             OnForbidden = async context =>
@@ -93,14 +86,9 @@ builder.Services
                 if (context.Response.HasStarted)
                     return;
 
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-
-                await AuthProblems.Write(
-                    context.HttpContext,
-                    StatusCodes.Status403Forbidden,
-                    "Доступ запрещен",
-                    "Недостаточно прав для выполнения операции",
-                    "forbidden");
+                await ErrorResults.Forbidden(
+                    "Недостаточно прав для выполнения команды")
+                .ExecuteAsync(context.HttpContext);
             }
         };
     });
