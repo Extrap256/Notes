@@ -37,13 +37,7 @@ namespace Notes.Api.Endpoints
             var result = await authService.RegisterAsync(request.Login, request.Password, ct);
 
             if (!result.IsSuccess)
-            {
-                return AuthResults.Problem(
-                    context, StatusCodes.Status409Conflict,
-                    "Логин уже занят",
-                    "Пользователь с таким логином уже существует",
-                    "login_taken");
-            }
+                return ErrorResults.Conflict("Пользователь с таким логином уже существует");
 
             var response = new RegisterResponse(result.UserId!.Value, request.Login);
 
@@ -61,13 +55,7 @@ namespace Notes.Api.Endpoints
             var result = await authService.LoginAsync(request.Login, request.Password, ct);
 
             if (!result.IsSuccess)
-            {
-                return AuthResults.Problem(
-                    context, StatusCodes.Status401Unauthorized,
-                    "Ошибка аутентификации",
-                    "Неверный логин или пароль",
-                    "invalid_credentials");
-            }
+                return ErrorResults.Unauthorized("Неверный логин или пароль");
 
             return Results.Ok(ToAuthTokensResponse(result.Tokens!, dateTimeProvider));
         }
@@ -88,13 +76,7 @@ namespace Notes.Api.Endpoints
             var result = await tokenService.RefreshAsync(request.RefreshToken, ct);
 
             if (result == null)
-            {
-                return AuthResults.Problem(
-                    context, StatusCodes.Status409Conflict,
-                    "Ошибка аутентификации",
-                    "refresh токен недействителен или истек",
-                    "invalid_refresh_token");
-            }
+                return ErrorResults.Unauthorized("refresh токен недействителен или истек");
 
             return Results.Ok(ToAuthTokensResponse(result, dateTimeProvider));
         }
