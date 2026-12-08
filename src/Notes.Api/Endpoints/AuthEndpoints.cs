@@ -1,4 +1,5 @@
 ﻿using Notes.Api.Contracts.Responses;
+using Notes.Api.Contracts.Responses.Auth;
 using Notes.Api.Extensions;
 using Notes.Api.Filters;
 using Notes.Application.Interfaces.Application;

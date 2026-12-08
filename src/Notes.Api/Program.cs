@@ -112,14 +112,6 @@ builder.Services.AddAuthorizationBuilder()
 
 var app = builder.Build();
 
-//if (app.Environment.IsDevelopment())
-//{
-//    Console.WriteLine("Текущая среда: Development");
-//}
-
-//var dbOptions = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
-//app.Logger.LogInformation("AutoMigrate: {AutoMigrate}", dbOptions.AutoMigrate);
-
 await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
@@ -135,5 +127,6 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuthEndopints();
+app.MapNotesEndpoints();
 
 app.Run();
