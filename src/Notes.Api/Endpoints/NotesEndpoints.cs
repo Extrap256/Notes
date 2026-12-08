@@ -54,7 +54,7 @@ namespace Notes.Api.Endpoints
             if (result == null)
                 return Results.NotFound();
 
-            var response = result.Select(x => x.ToResponse()).ToList();
+            var response = new ListNotesResponse(result.Select(x => x.ToResponse()).ToArray(), result.Count);
             return Results.Ok(response);
         }
     }
