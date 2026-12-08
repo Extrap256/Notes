@@ -19,7 +19,8 @@ namespace Notes.Api.Endpoints
                 .RequireAuthorization();
 
             notesGroup.MapPost("", CreateNoteAsync)
-                .AddEndpointFilter<ValidationEndpointFilter<CreateNoteRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<CreateNoteRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось создать заметку"));
 
             notesGroup.MapGet("", GetListNotesAsync);
 
@@ -29,7 +30,8 @@ namespace Notes.Api.Endpoints
                 .WithName("GetNoteById");
 
             notesGroup.MapPut("/{id:guid}", UpdateNoteAsync)
-                .AddEndpointFilter<ValidationEndpointFilter<UpdateNoteRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<UpdateNoteRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось обновить заметку"));
 
             notesGroup.MapDelete("/{id:guid}", DeleteNoteAsync);
         }

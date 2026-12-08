@@ -1,57 +1,52 @@
 ﻿using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
+using System.Text.Json;
+using Notes.Api.Contracts.Errors;
+using Notes.Api.Extensions;
 
 namespace Notes.Api.Filters
 {
     public class ValidationEndpointFilter<T> : IEndpointFilter where T : class
     {
-        public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+        public async ValueTask<object?> InvokeAsync(
+            EndpointFilterInvocationContext context,
+            EndpointFilterDelegate next)
         {
+            var message = context.HttpContext.GetEndpoint()?.Metadata
+                .GetMetadata<ValidationMessageAttribute>()?.Message
+                ?? "не удалось обработать запрос";
+
             var model = context.Arguments.OfType<T>().FirstOrDefault();
 
             if (model == null)
             {
-                return Results.ValidationProblem(
-                    new Dictionary<string, string[]>
+                return ErrorResults.Validation(
+                    message,
+                    new[]
                     {
-                        ["body"] = ["Тело запроса обязательно"]
-                    },
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Ошибка валидации",
-                    extensions: new Dictionary<string, object?>
-                    {
-                        ["traceId"] = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
-                        ["errorCode"] = "validation_error"
+                        new ValidationErrorDetail("body", "Тело запроса обязательно")
                     });
             }
 
             var validationContext = new ValidationContext(model);
             var results = new List<ValidationResult>();
 
-            if (!Validator.TryValidateObject(model, validationContext, results, validateAllProperties: true))
+            if (!Validator.TryValidateObject(
+                model,
+                validationContext,
+                results,
+                validateAllProperties: true))
             {
-                var errors = results
+                var details = results
                     .SelectMany(
-                    r => r.MemberNames.DefaultIfEmpty(string.Empty),
-                    (r, member) => new
-                    {
-                        member,
-                        message = r.ErrorMessage ?? "Некорректное значение"
-                    })
-                    .GroupBy(x => x.member)
-                    .ToDictionary(
-                    g => g.Key,
-                    g => g.Select(x => x.message).ToArray());
+                        r => r.MemberNames.DefaultIfEmpty(string.Empty),
+                        (r, member) => new ValidationErrorDetail(
+                            !string.IsNullOrEmpty(member)
+                                ? JsonNamingPolicy.CamelCase.ConvertName(member)
+                                : "Поле отсутствует",
+                            r.ErrorMessage ?? "Некорректное значение"))
+                    .ToArray();
 
-                return Results.ValidationProblem(
-                    errors,
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Ошибка валидации",
-                    extensions: new Dictionary<string, object?>()
-                    {
-                        ["traceId"] = Activity.Current?.Id ?? context.HttpContext.TraceIdentifier,
-                        ["errorCode"] = "validation_error"
-                    });
+                return ErrorResults.Validation(message, details);
             }
 
             return await next(context);

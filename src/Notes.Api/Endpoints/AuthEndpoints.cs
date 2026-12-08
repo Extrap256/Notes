@@ -1,5 +1,4 @@
-﻿using Notes.Api.Contracts.Responses;
-using Notes.Api.Contracts.Responses.Auth;
+﻿using Notes.Api.Contracts.Responses.Auth;
 using Notes.Api.Extensions;
 using Notes.Api.Filters;
 using Notes.Application.Interfaces.Application;
@@ -16,13 +15,16 @@ namespace Notes.Api.Endpoints
                 .AllowAnonymous();
 
             auth.MapPost("/register", Register)
-                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.RegisterRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.RegisterRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось создать пользователя"));
 
             auth.MapPost("/login", Login)
-                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.LoginRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.LoginRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось войти"));
 
             auth.MapPost("/refresh", Refresh)
-                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.RefreshRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<Contracts.Requests.Auth.RefreshRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось обновить токен"));
         }
 
 
