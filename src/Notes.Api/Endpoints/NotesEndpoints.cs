@@ -5,6 +5,7 @@ using Notes.Api.Extensions;
 using Notes.Api.Filters;
 using Notes.Api.Mapping;
 using Notes.Application.Interfaces.Application;
+using Notes.Domain.Entities;
 
 namespace Notes.Api.Endpoints
 {
@@ -28,14 +29,13 @@ namespace Notes.Api.Endpoints
             CancellationToken ct)
         {
             Guid userId = context.User.GetUserId();
-            var result = await noteSyncService.CreateNoteAsync(userId, request.Title, request.Title, ct);
+            var result = await noteSyncService.CreateNoteAsync(userId, request.Title, request.Content ?? "", ct);
 
             NoteResponse response = result.ToResponse();
-            return Results.Json(response, statusCode: StatusCodes.Status201Created);
+            return Results.Created($"/api/notes/{result.Id}", response);
         }
 
         private static async Task<IResult> GetListNotesAsync(
-            CreateNoteRequest request,
             INoteSyncService noteSyncService,
             HttpContext context,
             [FromQuery] DateTime? since,
@@ -43,16 +43,19 @@ namespace Notes.Api.Endpoints
         {
             Guid userId = context.User.GetUserId();
 
+            List<Note>? result;
+
             if (since == null)
-                since = DateTime.MinValue;
-            var result = await noteSyncService.GetAllNotesByUserAsync(userId, since, ct);
+                result = await noteSyncService.GetAllNotesByUserAsync(userId, ct);
+            else
+                result = await noteSyncService.GetAllNotesByUserAsync(userId, since.Value, ct);
 
+            // если пользователь не найден
             if (result == null)
-            {
+                return Results.NotFound();
 
-            }
-
-            return Results.Json(response, statusCode: StatusCodes.Status201Created);
+            var response = result.Select(x => x.ToResponse()).ToList();
+            return Results.Ok(response);
         }
     }
 }
