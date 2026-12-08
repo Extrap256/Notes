@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Notes.Api.Contracts.Errors;
 using Notes.Api.Contracts.Requests.Notes;
 using Notes.Api.Contracts.Responses.Notes;
 using Notes.Api.Extensions;
@@ -175,7 +176,12 @@ namespace Notes.Api.Endpoints
                     out DateTimeOffset parsed) ||
                 parsed.Offset != TimeSpan.Zero)
             {
-                error = ErrorResults.Validation("Параметр since должен быть датой ISO 8601 UTC, например 2026-10-28T10:00:00Z.");
+                error = ErrorResults.Validation("Не удалось получить заметки",
+                    [
+                        new ValidationErrorDetail(
+                            "since",
+                            "Параметр since должен быть датой ISO 8601 UTC")
+                    ]);
 
                 return false;
             }
