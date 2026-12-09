@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -60,8 +61,43 @@ builder.Services
 
         options.Events = new JwtBearerEvents
         {
+            OnAuthenticationFailed = context =>
+            {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogError(
+                    context.Exception,
+                    "JWT authentication failed");
+
+                return Task.CompletedTask;
+            },
+
+            OnTokenValidated = context =>
+            {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogInformation(
+                    "JWT validated. Claims: {Claims}",
+                    string.Join(", ", context.Principal!.Claims.Select(c => $"{c.Type}={c.Value}")));
+
+                return Task.CompletedTask;
+            },
+
             OnChallenge = async context =>
             {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogWarning(
+                    "JWT challenge. AuthenticateFailure: {FailureType} {FailureMessage}",
+                    context.AuthenticateFailure?.GetType().Name,
+                    context.AuthenticateFailure?.Message);
+
                 if (context.Response.HasStarted)
                     return;
 
@@ -79,7 +115,7 @@ builder.Services
 
                 await ErrorResults.Forbidden(
                     "Недостаточно прав для выполнения команды")
-                .ExecuteAsync(context.HttpContext);
+                    .ExecuteAsync(context.HttpContext);
             }
         };
     });
@@ -126,7 +162,29 @@ if (app.Environment.IsDevelopment())
         .AllowAnonymous();
 }
 
-app.UseHttpsRedirection();
+// Логирование запросов и ответов
+app.Use(async (context, next) =>
+{
+    var logger = context.RequestServices
+        .GetRequiredService<ILoggerFactory>()
+        .CreateLogger("RequestDiag");
+
+    var hasAuth = context.Request.Headers.ContainsKey("Authorization");
+
+    logger.LogInformation(
+        "Incoming {Method} {Path}. Authorization present: {HasAuth}",
+        context.Request.Method,
+        context.Request.Path,
+        hasAuth);
+
+    await next();
+
+    logger.LogInformation(
+        "Response {StatusCode} for {Method} {Path}",
+        context.Response.StatusCode,
+        context.Request.Method,
+        context.Request.Path);
+});
 
 app.UseAuthentication();
 app.UseAuthorization();
