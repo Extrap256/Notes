@@ -67,22 +67,9 @@ builder.Services
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger("JwtBearer");
 
-                logger.LogError(
+                logger.LogWarning(
                     context.Exception,
                     "JWT authentication failed");
-
-                return Task.CompletedTask;
-            },
-
-            OnTokenValidated = context =>
-            {
-                var logger = context.HttpContext.RequestServices
-                    .GetRequiredService<ILoggerFactory>()
-                    .CreateLogger("JwtBearer");
-
-                logger.LogInformation(
-                    "JWT validated. Claims: {Claims}",
-                    string.Join(", ", context.Principal!.Claims.Select(c => $"{c.Type}={c.Value}")));
 
                 return Task.CompletedTask;
             },
@@ -104,7 +91,7 @@ builder.Services
                 context.HandleResponse();
                 context.Response.Headers.WWWAuthenticate = "Bearer";
 
-                await ErrorResults.Unauthorized("Отсутствующий или недействитеьный токен")
+                await ErrorResults.Unauthorized("Отсутствующий или недействительный токен")
                     .ExecuteAsync(context.HttpContext);
             },
 
@@ -130,6 +117,9 @@ var app = builder.Build();
 await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
 
 app.UseExceptionHandler();
+
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }))
+    .AllowAnonymous();
 
 app.UseStatusCodePages(async context =>
 {
@@ -189,7 +179,7 @@ app.Use(async (context, next) =>
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapAuthEndopints();
+app.MapAuthEndopoints();
 app.MapNotesEndpoints();
 
 app.Run();
