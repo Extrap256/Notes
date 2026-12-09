@@ -8,7 +8,7 @@ using Notes.Domain;
 
 namespace Notes.Api.ExceptionHandling
 {
-    public class GlobalExceptionHandler(IProblemDetailsService problemDetailsService, ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+    public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
     {
         private readonly ILogger<GlobalExceptionHandler> _logger = logger;
 
