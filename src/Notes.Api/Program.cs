@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -13,17 +14,8 @@ using Notes.Infrastructure.JWTOptions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        var traceId = System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
-
-        context.ProblemDetails.Extensions.TryAdd("traceId", traceId);
-    };
-});
-
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddOpenApi();
 
@@ -69,23 +61,51 @@ builder.Services
 
         options.Events = new JwtBearerEvents
         {
+            OnAuthenticationFailed = context =>
+            {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogError(
+                    context.Exception,
+                    "JWT authentication failed");
+
+                return Task.CompletedTask;
+            },
+
+            OnTokenValidated = context =>
+            {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogInformation(
+                    "JWT validated. Claims: {Claims}",
+                    string.Join(", ", context.Principal!.Claims.Select(c => $"{c.Type}={c.Value}")));
+
+                return Task.CompletedTask;
+            },
+
             OnChallenge = async context =>
             {
+                var logger = context.HttpContext.RequestServices
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("JwtBearer");
+
+                logger.LogWarning(
+                    "JWT challenge. AuthenticateFailure: {FailureType} {FailureMessage}",
+                    context.AuthenticateFailure?.GetType().Name,
+                    context.AuthenticateFailure?.Message);
+
                 if (context.Response.HasStarted)
                     return;
 
                 context.HandleResponse();
-
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 context.Response.Headers.WWWAuthenticate = "Bearer";
 
-                await AuthProblems.Write(
-                    context.HttpContext,
-                    StatusCodes.Status401Unauthorized,
-                    "Требуется аутентификация",
-                    "Отсутствующий или недействительный токен",
-                    "unauthorized");
-
+                await ErrorResults.Unauthorized("Отсутствующий или недействитеьный токен")
+                    .ExecuteAsync(context.HttpContext);
             },
 
             OnForbidden = async context =>
@@ -93,14 +113,9 @@ builder.Services
                 if (context.Response.HasStarted)
                     return;
 
-                context.Response.StatusCode = StatusCodes.Status403Forbidden;
-
-                await AuthProblems.Write(
-                    context.HttpContext,
-                    StatusCodes.Status403Forbidden,
-                    "Доступ запрещен",
-                    "Недостаточно прав для выполнения операции",
-                    "forbidden");
+                await ErrorResults.Forbidden(
+                    "Недостаточно прав для выполнения команды")
+                    .ExecuteAsync(context.HttpContext);
             }
         };
     });
@@ -116,12 +131,60 @@ await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStoppin
 
 app.UseExceptionHandler();
 
+app.UseStatusCodePages(async context =>
+{
+    var http = context.HttpContext;
+
+    if (http.Response.HasStarted)
+        return;
+
+    var status = http.Response.StatusCode;
+
+    if (status < 400)
+        return;
+
+    var result = status switch
+    {
+        400 => ErrorResults.Validation("Некорректный запрос"),
+        401 => ErrorResults.Unauthorized("Требуется аутентификация"),
+        403 => ErrorResults.Forbidden("Доступ запрещён"),
+        404 => ErrorResults.NotFound("Ресурс не найден"),
+        409 => ErrorResults.Conflict("Конфликт запроса"),
+        _ => ErrorResults.Internal("Произошла непредвиденная ошибка")
+    };
+
+    await result.ExecuteAsync(http);
+});
+
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi()
+        .AllowAnonymous();
 }
 
-app.UseHttpsRedirection();
+// Логирование запросов и ответов
+app.Use(async (context, next) =>
+{
+    var logger = context.RequestServices
+        .GetRequiredService<ILoggerFactory>()
+        .CreateLogger("RequestDiag");
+
+    var hasAuth = context.Request.Headers.ContainsKey("Authorization");
+
+    logger.LogInformation(
+        "Incoming {Method} {Path}. Authorization present: {HasAuth}",
+        context.Request.Method,
+        context.Request.Path,
+        hasAuth);
+
+    await next();
+
+    logger.LogInformation(
+        "Response {StatusCode} for {Method} {Path}",
+        context.Response.StatusCode,
+        context.Request.Method,
+        context.Request.Path);
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

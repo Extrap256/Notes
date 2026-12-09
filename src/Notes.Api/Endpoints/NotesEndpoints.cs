@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Notes.Api.Contracts.Errors;
 using Notes.Api.Contracts.Requests.Notes;
 using Notes.Api.Contracts.Responses.Notes;
 using Notes.Api.Extensions;
@@ -19,7 +20,8 @@ namespace Notes.Api.Endpoints
                 .RequireAuthorization();
 
             notesGroup.MapPost("", CreateNoteAsync)
-                .AddEndpointFilter<ValidationEndpointFilter<CreateNoteRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<CreateNoteRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось создать заметку"));
 
             notesGroup.MapGet("", GetListNotesAsync);
 
@@ -29,7 +31,8 @@ namespace Notes.Api.Endpoints
                 .WithName("GetNoteById");
 
             notesGroup.MapPut("/{id:guid}", UpdateNoteAsync)
-                .AddEndpointFilter<ValidationEndpointFilter<UpdateNoteRequest>>();
+                .AddEndpointFilter<ValidationEndpointFilter<UpdateNoteRequest>>()
+                .WithMetadata(new ValidationMessageAttribute("Не удалось обновить заметку"));
 
             notesGroup.MapDelete("/{id:guid}", DeleteNoteAsync);
         }
@@ -110,7 +113,7 @@ namespace Notes.Api.Endpoints
             {
                 UpdateNoteResult.Verdict.Success when result.Note != null => Results.Ok(result.Note.ToResponse()),
                 Application.Models.UpdateNoteResult.Verdict.NotFound => NoteNotFound(),
-                Application.Models.UpdateNoteResult.Verdict.VersionConflict => VersionConflict(result.Note?.Version),
+                Application.Models.UpdateNoteResult.Verdict.VersionConflict => VersionConflict(),
                 Application.Models.UpdateNoteResult.Verdict.AlreadyDeleted => NoteNotFound(),
 
                 _ => Results.Problem(
@@ -173,14 +176,12 @@ namespace Notes.Api.Endpoints
                     out DateTimeOffset parsed) ||
                 parsed.Offset != TimeSpan.Zero)
             {
-                error = Results.Problem(
-                    statusCode: StatusCodes.Status400BadRequest,
-                    title: "Ошибка валидации",
-                    detail: "Параметр since должен быть датой ISO 8601 UTC, например 2026-10-28T10:00:00Z.",
-                    extensions: new Dictionary<string, object?>
-                    {
-                        ["errorCode"] = "ValidationError"
-                    });
+                error = ErrorResults.Validation("Не удалось получить заметки",
+                    [
+                        new ValidationErrorDetail(
+                            "since",
+                            "Параметр since должен быть датой ISO 8601 UTC")
+                    ]);
 
                 return false;
             }
@@ -189,29 +190,8 @@ namespace Notes.Api.Endpoints
             return true;
         }
 
-        private static IResult NoteNotFound() =>
-            Results.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Заметка не найдена",
-                detail: "Заметка не существует или недоступна",
-                extensions: new Dictionary<string, object?>
-                {
-                    ["errorCode"] = "NotFound"
-                });
+        private static IResult NoteNotFound() => ErrorResults.NotFound("Заметка не существует или недоступна");
 
-        private static IResult VersionConflict(int? currentVersion)
-        {
-            var extensions = new Dictionary<string, object?>
-            {
-                ["errorCode"] = "VersionConflict"
-            };
-            if (currentVersion.HasValue)
-                extensions["currentVersion"] = currentVersion.Value;
-            return Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Конфликт версий",
-                detail: "Версия заметки изменилась. Получите актуальную заметку и повторите обновление",
-                extensions: extensions);
-        }
+        private static IResult VersionConflict() => ErrorResults.Conflict("Версия заметки изменилась. Получите актуальную заметку и повторите обновление");
     }
 }
