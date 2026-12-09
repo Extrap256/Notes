@@ -14,6 +14,7 @@ using Notes.Infrastructure.JWTOptions;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddOpenApi();
 
@@ -121,7 +122,8 @@ app.UseStatusCodePages(async context =>
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi()
+        .AllowAnonymous();
 }
 
 app.UseHttpsRedirection();
