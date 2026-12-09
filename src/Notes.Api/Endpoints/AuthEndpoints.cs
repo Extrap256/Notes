@@ -9,7 +9,7 @@ namespace Notes.Api.Endpoints
 {
     public static class AuthEndpoints
     {
-        public static void MapAuthEndopints(this IEndpointRouteBuilder app)
+        public static void MapAuthEndopoints(this IEndpointRouteBuilder app)
         {
             var auth = app.MapGroup("/api/auth")
                 .AllowAnonymous();
