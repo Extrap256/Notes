@@ -19,13 +19,18 @@ namespace Notes.Infrastructure.Data
                 .GetRequiredService<IOptions<DatabaseOptions>>()
                 .Value;
 
-            if (!options.AutoMigrate)
-                return;
-
-            var bd = scope.ServiceProvider.GetRequiredService<NotesServerDBContext>();
             var logger = scope.ServiceProvider
                 .GetRequiredService<ILoggerFactory>()
                 .CreateLogger("Notes.Infrastructure.Database");
+
+            if (!options.AutoMigrate)
+            {
+                logger.LogInformation(
+                    "AutoMigrate выключен. Миграции БД не применяются.");
+                return;
+            }
+
+            var bd = scope.ServiceProvider.GetRequiredService<NotesServerDBContext>();
 
             int maxAttempts = Math.Max(1, options.RetryCount + 1);
 
