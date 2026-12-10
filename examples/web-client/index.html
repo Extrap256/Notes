@@ -1,0 +1,4341 @@
+Сохраните код как `index.html` и откройте в браузере. Приложение сразу запускается в демо-режиме (встроенный mock-сервер, полностью повторяющий ваш контракт: JWT с ротацией, version/409, soft delete, since-дельты). Для работы с вашим Docker-беком переключите режим в панели «Стенд» внизу и укажите `http://localhost:5000` (на сервере должен быть разрешён CORS для origin страницы).
+
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncNotes — клиент заметок с синхронизацией</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg0: #070A14;
+            --bg1: #0C1020;
+            --panel: #0E1326;
+            --panel2: #151C38;
+            --panel3: #1C2447;
+            --line: rgba(140,160,255,.14);
+            --line2: rgba(140,160,255,.26);
+            --violet: #7C5CFF;
+            --violet2: #6C4CF1;
+            --cyan: #22D3EE;
+            --lime: #A3E635;
+            --amber: #FFB224;
+            --rose: #FF5470;
+            --rose2: #E5484D;
+            --paper: #F5EEDF;
+            --paper2: #E9DFC8;
+            --paperdim: #E4DECF;
+            --ink: #221B0F;
+            --ink2: #6B6250;
+            --tx: #E9ECFF;
+            --tx2: #9AA3C7;
+            --tx3: #6A739B;
+            --disp: 'Unbounded','Inter',system-ui,sans-serif;
+            --body: 'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+            --mono: 'JetBrains Mono',ui-monospace,'Cascadia Code',Consolas,monospace;
+            --r: 14px;
+            --topbar: 60px;
+            --strip: 42px;
+            --shadow: 0 12px 34px rgba(0,0,0,.5);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box
+        }
+
+        html, body {
+            height: 100%
+        }
+
+        body {
+            font-family: var(--body);
+            background: var(--bg0);
+            color: var(--tx);
+            overflow: hidden;
+            font-size: 14px;
+            line-height: 1.45
+        }
+
+        ::selection {
+            background: rgba(124,92,255,.45);
+            color: #fff
+        }
+
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #3A3F6E transparent
+        }
+
+            *::-webkit-scrollbar {
+                width: 10px;
+                height: 10px
+            }
+
+            *::-webkit-scrollbar-track {
+                background: rgba(124,92,255,.05);
+                border-radius: 8px
+            }
+
+            *::-webkit-scrollbar-thumb {
+                background: linear-gradient(180deg,#4A4390,#33396B);
+                border-radius: 8px;
+                border: 2px solid var(--bg1)
+            }
+
+                *::-webkit-scrollbar-thumb:hover {
+                    background: linear-gradient(180deg,var(--violet),var(--cyan))
+                }
+
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: inherit;
+            font-size: inherit
+        }
+
+        input, textarea, select {
+            font-family: inherit;
+            font-size: inherit;
+            color: inherit
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--cyan);
+            outline-offset: 2px;
+            border-radius: 6px
+        }
+
+        mark {
+            background: rgba(255,178,36,.5);
+            color: inherit;
+            border-radius: 3px;
+            padding: 0 1px
+        }
+
+        .mono {
+            font-family: var(--mono)
+        }
+
+        .hidden {
+            display: none !important
+        }
+
+        /* ---------- background ---------- */
+        #bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden
+        }
+
+            #bg .aur {
+                position: absolute;
+                border-radius: 50%;
+                filter: blur(110px);
+                opacity: .32;
+                mix-blend-mode: screen
+            }
+
+            #bg .a1 {
+                width: 56vw;
+                height: 56vw;
+                left: -14vw;
+                top: -20vw;
+                background: radial-gradient(circle,#5B3DF5,transparent 65%);
+                animation: drift1 26s ease-in-out infinite alternate
+            }
+
+            #bg .a2 {
+                width: 44vw;
+                height: 44vw;
+                right: -12vw;
+                top: 6vh;
+                background: radial-gradient(circle,#0E7490,transparent 65%);
+                animation: drift2 32s ease-in-out infinite alternate
+            }
+
+            #bg .a3 {
+                width: 40vw;
+                height: 40vw;
+                left: 26vw;
+                bottom: -22vw;
+                background: radial-gradient(circle,#9F1239,transparent 65%);
+                opacity: .22;
+                animation: drift3 38s ease-in-out infinite alternate
+            }
+
+        @keyframes drift1 {
+            to {
+                transform: translate(9vw,7vh) scale(1.12)
+            }
+        }
+
+        @keyframes drift2 {
+            to {
+                transform: translate(-7vw,9vh) scale(.92)
+            }
+        }
+
+        @keyframes drift3 {
+            to {
+                transform: translate(-9vw,-6vh) scale(1.15)
+            }
+        }
+
+        #bg .grid {
+            position: absolute;
+            inset: 0;
+            background-image: linear-gradient(rgba(140,160,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(140,160,255,.045) 1px,transparent 1px);
+            background-size: 34px 34px;
+            mask-image: radial-gradient(ellipse at 50% 30%,#000 30%,transparent 80%)
+        }
+
+        #bg .grain {
+            position: absolute;
+            inset: 0;
+            opacity: .05;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E")
+        }
+
+        #bg .vig {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(4,6,12,.75))
+        }
+
+        /* ---------- primitives ---------- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 16px;
+            border-radius: 11px;
+            font-weight: 600;
+            font-size: 13.5px;
+            transition: .18s;
+            border: 1px solid transparent;
+            white-space: nowrap;
+            user-select: none
+        }
+
+            .btn svg {
+                flex: none
+            }
+
+            .btn:active {
+                transform: translateY(1px) scale(.98)
+            }
+
+            .btn:disabled {
+                opacity: .45;
+                cursor: not-allowed;
+                transform: none
+            }
+
+        .btn-primary {
+            background: linear-gradient(135deg,#6C4CF1,#4A5BFF);
+            color: #fff;
+            box-shadow: 0 6px 20px rgba(108,76,241,.35)
+        }
+
+            .btn-primary:hover:not(:disabled) {
+                box-shadow: 0 8px 28px rgba(108,76,241,.55);
+                filter: brightness(1.1)
+            }
+
+        .btn-ghost {
+            border-color: var(--line2);
+            color: var(--tx2);
+            background: rgba(124,92,255,.05)
+        }
+
+            .btn-ghost:hover:not(:disabled) {
+                color: var(--tx);
+                border-color: var(--violet);
+                background: rgba(124,92,255,.12)
+            }
+
+        .btn-soft {
+            background: rgba(124,92,255,.14);
+            color: #C9BCFF
+        }
+
+            .btn-soft:hover:not(:disabled) {
+                background: rgba(124,92,255,.26)
+            }
+
+        .btn-danger {
+            background: var(--rose2);
+            color: #fff
+        }
+
+            .btn-danger:hover:not(:disabled) {
+                filter: brightness(1.12);
+                box-shadow: 0 6px 20px rgba(229,72,77,.4)
+            }
+
+        .btn-danger-ghost {
+            border-color: rgba(255,84,112,.4);
+            color: var(--rose);
+            background: rgba(255,84,112,.06)
+        }
+
+            .btn-danger-ghost:hover:not(:disabled) {
+                background: rgba(255,84,112,.16);
+                border-color: var(--rose)
+            }
+
+        .btn-icon {
+            padding: 8px;
+            border-radius: 10px;
+            color: var(--tx2);
+            border: 1px solid transparent
+        }
+
+            .btn-icon:hover {
+                color: var(--tx);
+                background: rgba(124,92,255,.14);
+                border-color: var(--line2)
+            }
+
+        .btn-sm {
+            padding: 6px 11px;
+            font-size: 12.5px;
+            border-radius: 9px
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 99px;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: .02em
+        }
+
+            .chip .dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: currentColor;
+                flex: none
+            }
+
+        .chip-lime {
+            background: rgba(163,230,53,.13);
+            color: var(--lime)
+        }
+
+        .chip-amber {
+            background: rgba(255,178,36,.14);
+            color: var(--amber)
+        }
+
+        .chip-rose {
+            background: rgba(255,84,112,.14);
+            color: #FF7A92
+        }
+
+        .chip-cyan {
+            background: rgba(34,211,238,.13);
+            color: var(--cyan)
+        }
+
+        .chip-violet {
+            background: rgba(124,92,255,.18);
+            color: #B9A6FF
+        }
+
+        .chip-gray {
+            background: rgba(154,163,199,.12);
+            color: var(--tx2)
+        }
+
+        .input {
+            width: 100%;
+            background: rgba(7,10,20,.6);
+            border: 1px solid var(--line2);
+            border-radius: 11px;
+            padding: 10px 13px;
+            color: var(--tx);
+            transition: .18s;
+            font-size: 14px
+        }
+
+            .input::placeholder {
+                color: var(--tx3)
+            }
+
+            .input:focus {
+                outline: none;
+                border-color: var(--violet);
+                box-shadow: 0 0 0 3px rgba(124,92,255,.2)
+            }
+
+            .input.err {
+                border-color: var(--rose);
+                box-shadow: 0 0 0 3px rgba(255,84,112,.15)
+            }
+
+        select.input {
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239AA3C7' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 11px center;
+            padding-right: 32px;
+            cursor: pointer
+        }
+
+            select.input option {
+                background: var(--panel2);
+                color: var(--tx)
+            }
+
+        .field {
+            margin-bottom: 15px
+        }
+
+            .field label {
+                display: block;
+                font-size: 12px;
+                font-weight: 700;
+                color: var(--tx2);
+                margin-bottom: 6px;
+                letter-spacing: .04em;
+                text-transform: uppercase
+            }
+
+        .fhint {
+            font-size: 12px;
+            color: var(--rose);
+            margin-top: 5px;
+            display: flex;
+            gap: 5px;
+            align-items: center
+        }
+
+        .switch {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+            user-select: none
+        }
+
+            .switch input {
+                position: absolute;
+                opacity: 0;
+                width: 0
+            }
+
+            .switch .knob {
+                width: 38px;
+                height: 21px;
+                border-radius: 99px;
+                background: #2A3055;
+                border: 1px solid var(--line2);
+                transition: .2s;
+                flex: none;
+                position: relative
+            }
+
+                .switch .knob::after {
+                    content: '';
+                    position: absolute;
+                    left: 2px;
+                    top: 2px;
+                    width: 15px;
+                    height: 15px;
+                    border-radius: 50%;
+                    background: #8A93C0;
+                    transition: .2s
+                }
+
+            .switch input:checked + .knob {
+                background: linear-gradient(135deg,#6C4CF1,#4A5BFF);
+                border-color: transparent
+            }
+
+                .switch input:checked + .knob::after {
+                    left: 19px;
+                    background: #fff
+                }
+
+            .switch .swlabel {
+                font-size: 13px;
+                color: var(--tx2);
+                font-weight: 600
+            }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            border-radius: 99px;
+            background: linear-gradient(90deg,var(--violet),var(--cyan));
+            outline: none;
+            cursor: pointer
+        }
+
+            input[type=range]::-webkit-slider-thumb {
+                -webkit-appearance: none;
+                width: 17px;
+                height: 17px;
+                border-radius: 50%;
+                background: #fff;
+                border: 3px solid var(--violet);
+                box-shadow: 0 0 12px rgba(124,92,255,.7);
+                cursor: grab
+            }
+
+            input[type=range]::-moz-range-thumb {
+                width: 14px;
+                height: 14px;
+                border-radius: 50%;
+                background: #fff;
+                border: 3px solid var(--violet);
+                box-shadow: 0 0 12px rgba(124,92,255,.7);
+                cursor: grab
+            }
+
+        .seg {
+            display: inline-flex;
+            background: rgba(7,10,20,.65);
+            border: 1px solid var(--line2);
+            border-radius: 11px;
+            padding: 3px;
+            gap: 3px
+        }
+
+            .seg button {
+                padding: 7px 14px;
+                border-radius: 8px;
+                font-size: 12.5px;
+                font-weight: 700;
+                color: var(--tx3);
+                transition: .18s
+            }
+
+                .seg button.on {
+                    background: linear-gradient(135deg,#6C4CF1,#4A5BFF);
+                    color: #fff;
+                    box-shadow: 0 3px 12px rgba(108,76,241,.4)
+                }
+
+                .seg button:not(.on):hover {
+                    color: var(--tx)
+                }
+
+        .led {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            flex: none
+        }
+
+            .led.on {
+                background: var(--lime);
+                box-shadow: 0 0 10px var(--lime);
+                animation: pulse 2.4s infinite
+            }
+
+            .led.off {
+                background: var(--amber);
+                box-shadow: 0 0 10px var(--amber)
+            }
+
+            .led.dead {
+                background: var(--rose);
+                box-shadow: 0 0 10px var(--rose)
+            }
+
+        @keyframes pulse {
+            50% {
+                opacity: .55
+            }
+        }
+
+        .spin {
+            animation: rot 1s linear infinite
+        }
+
+        @keyframes rot {
+            to {
+                transform: rotate(360deg)
+            }
+        }
+
+        kbd {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            background: rgba(124,92,255,.14);
+            border: 1px solid var(--line2);
+            border-bottom-width: 2px;
+            border-radius: 5px;
+            padding: 1px 5px;
+            color: var(--tx2)
+        }
+
+        /* ---------- auth ---------- */
+        #root {
+            position: relative;
+            z-index: 1;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column
+        }
+
+        .auth {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: clamp(30px,6vw,90px);
+            padding: 34px 22px;
+            overflow: auto
+        }
+
+        .auth-left {
+            max-width: 520px;
+            animation: rise .7s cubic-bezier(.2,.8,.3,1) both
+        }
+
+        .brandrow {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            margin-bottom: 26px
+        }
+
+        .brandmark {
+            width: 46px;
+            height: 46px;
+            border-radius: 13px;
+            background: linear-gradient(135deg,rgba(124,92,255,.25),rgba(34,211,238,.18));
+            border: 1px solid var(--line2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 30px rgba(124,92,255,.3)
+        }
+
+        .wordmark {
+            font-family: var(--disp);
+            font-weight: 900;
+            font-size: 22px;
+            letter-spacing: .01em
+        }
+
+            .wordmark em {
+                font-style: normal;
+                background: linear-gradient(90deg,var(--violet),var(--cyan));
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent
+            }
+
+        .brandsub {
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--tx3);
+            margin-top: 2px
+        }
+
+        .auth h1 {
+            font-family: var(--disp);
+            font-weight: 700;
+            font-size: clamp(26px,3.4vw,40px);
+            line-height: 1.18;
+            margin-bottom: 14px
+        }
+
+            .auth h1 span {
+                background: linear-gradient(90deg,var(--violet) 10%,var(--cyan) 60%,var(--lime));
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent
+            }
+
+        .auth .lead {
+            color: var(--tx2);
+            font-size: 15px;
+            max-width: 460px;
+            margin-bottom: 24px
+        }
+
+        .diagram {
+            background: rgba(14,19,38,.7);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 22px;
+            backdrop-filter: blur(6px)
+        }
+
+        .features {
+            display: flex;
+            flex-direction: column;
+            gap: 11px
+        }
+
+        .feat {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start
+        }
+
+            .feat .fi {
+                width: 34px;
+                height: 34px;
+                flex: none;
+                border-radius: 10px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border: 1px solid var(--line2)
+            }
+
+            .feat b {
+                display: block;
+                font-size: 13.5px
+            }
+
+            .feat span {
+                font-size: 12.5px;
+                color: var(--tx3)
+            }
+
+        .auth-card {
+            width: 400px;
+            max-width: 100%;
+            flex: none;
+            background: rgba(14,19,38,.85);
+            border: 1px solid var(--line2);
+            border-radius: 20px;
+            padding: 26px;
+            box-shadow: var(--shadow),0 0 60px rgba(124,92,255,.12);
+            backdrop-filter: blur(10px);
+            animation: rise .7s .12s cubic-bezier(.2,.8,.3,1) both
+        }
+
+        @keyframes rise {
+            from {
+                opacity: 0;
+                transform: translateY(26px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .authtabs {
+            display: flex;
+            gap: 4px;
+            background: rgba(7,10,20,.65);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 4px;
+            margin-bottom: 20px
+        }
+
+            .authtabs button {
+                flex: 1;
+                padding: 9px;
+                border-radius: 9px;
+                font-weight: 700;
+                font-size: 13.5px;
+                color: var(--tx3);
+                transition: .18s
+            }
+
+                .authtabs button.on {
+                    background: linear-gradient(135deg,#6C4CF1,#4A5BFF);
+                    color: #fff
+                }
+
+        .auth-err {
+            background: rgba(255,84,112,.1);
+            border: 1px solid rgba(255,84,112,.35);
+            border-radius: 11px;
+            padding: 10px 13px;
+            font-size: 13px;
+            color: #FF9AAC;
+            margin-bottom: 14px;
+            display: flex;
+            gap: 8px;
+            align-items: flex-start
+        }
+
+        .passwrap {
+            position: relative
+        }
+
+            .passwrap .btn-icon {
+                position: absolute;
+                right: 5px;
+                top: 50%;
+                transform: translateY(-50%)
+            }
+
+        .demohint {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(34,211,238,.08);
+            border: 1px dashed rgba(34,211,238,.4);
+            border-radius: 11px;
+            padding: 9px 12px;
+            font-size: 12.5px;
+            color: var(--cyan);
+            margin-bottom: 15px;
+            cursor: pointer;
+            transition: .18s;
+            width: 100%;
+            text-align: left
+        }
+
+            .demohint:hover {
+                background: rgba(34,211,238,.16)
+            }
+
+        .authconn {
+            border-top: 1px solid var(--line);
+            margin-top: 20px;
+            padding-top: 16px
+        }
+
+            .authconn .ct {
+                font-size: 11px;
+                font-weight: 800;
+                letter-spacing: .09em;
+                color: var(--tx3);
+                text-transform: uppercase;
+                margin-bottom: 9px;
+                display: flex;
+                align-items: center;
+                gap: 7px
+            }
+
+        .connrow {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px
+        }
+
+        .connmsg {
+            font-size: 12px;
+            margin-top: 8px;
+            display: flex;
+            gap: 6px;
+            align-items: center
+        }
+
+        .authfoot {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: var(--tx3);
+            margin-top: 16px;
+            text-align: center
+        }
+
+        .pkt {
+            animation: pktR 2.6s ease-in-out infinite
+        }
+
+        .pktL {
+            animation: pktL 2.6s ease-in-out infinite
+        }
+
+        @keyframes pktR {
+            0% {
+                transform: translateX(0);
+                opacity: 0
+            }
+
+            12% {
+                opacity: 1
+            }
+
+            88% {
+                opacity: 1
+            }
+
+            100% {
+                transform: translateX(172px);
+                opacity: 0
+            }
+        }
+
+        @keyframes pktL {
+            0% {
+                transform: translateX(0);
+                opacity: 0
+            }
+
+            12% {
+                opacity: 1
+            }
+
+            88% {
+                opacity: 1
+            }
+
+            100% {
+                transform: translateX(-172px);
+                opacity: 0
+            }
+        }
+
+        /* ---------- app shell ---------- */
+        .app {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0
+        }
+
+        #topbar {
+            height: var(--topbar);
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 0 16px;
+            background: rgba(10,13,26,.85);
+            border-bottom: 1px solid var(--line);
+            backdrop-filter: blur(12px);
+            position: relative;
+            z-index: 30;
+            animation: drop .5s cubic-bezier(.2,.8,.3,1) both
+        }
+
+        @keyframes drop {
+            from {
+                opacity: 0;
+                transform: translateY(-14px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .tb-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-right: 4px
+        }
+
+            .tb-brand .wordmark {
+                font-size: 16px
+            }
+
+        .modebadge {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 12px;
+            border-radius: 99px;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            font-weight: 700;
+            border: 1px solid;
+            cursor: pointer;
+            transition: .18s
+        }
+
+            .modebadge.demo {
+                color: #B9A6FF;
+                border-color: rgba(124,92,255,.45);
+                background: rgba(124,92,255,.1)
+            }
+
+                .modebadge.demo:hover {
+                    background: rgba(124,92,255,.22)
+                }
+
+            .modebadge.real {
+                color: var(--cyan);
+                border-color: rgba(34,211,238,.45);
+                background: rgba(34,211,238,.08)
+            }
+
+                .modebadge.real:hover {
+                    background: rgba(34,211,238,.18)
+                }
+
+        .netled {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--tx2);
+            padding: 6px 10px;
+            border-radius: 9px;
+            cursor: pointer;
+            border: 1px solid transparent
+        }
+
+            .netled:hover {
+                border-color: var(--line2);
+                background: rgba(124,92,255,.07)
+            }
+
+        .tb-spacer {
+            flex: 1
+        }
+
+        .syncbtn {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 7px 14px;
+            border-radius: 11px;
+            border: 1px solid var(--line2);
+            background: rgba(124,92,255,.07);
+            transition: .18s
+        }
+
+            .syncbtn:hover {
+                border-color: var(--cyan);
+                background: rgba(34,211,238,.1)
+            }
+
+            .syncbtn .sl {
+                font-size: 12.5px;
+                font-weight: 700
+            }
+
+            .syncbtn .ss {
+                font-family: var(--mono);
+                font-size: 10.5px;
+                color: var(--tx3);
+                display: block;
+                text-align: left
+            }
+
+        .qpill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 99px;
+            background: rgba(255,178,36,.14);
+            color: var(--amber);
+            font-family: var(--mono);
+            font-size: 12px;
+            font-weight: 700;
+            border: 1px solid rgba(255,178,36,.35);
+            transition: .18s
+        }
+
+            .qpill:hover {
+                background: rgba(255,178,36,.26)
+            }
+
+        .userchip {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 5px 6px 5px 5px;
+            border-radius: 99px;
+            border: 1px solid var(--line2);
+            background: rgba(124,92,255,.06)
+        }
+
+        .avatar {
+            width: 29px;
+            height: 29px;
+            border-radius: 50%;
+            background: linear-gradient(135deg,var(--violet),var(--cyan));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 13px;
+            color: #fff;
+            text-transform: uppercase
+        }
+
+        .userchip .ul {
+            font-size: 12.5px;
+            font-weight: 700;
+            max-width: 110px;
+            overflow: hidden;
+            text-overflow: ellipsis
+        }
+
+        #netbanner {
+            flex: none;
+            overflow: hidden
+        }
+
+        .banner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            animation: drop .3s both
+        }
+
+            .banner.warn {
+                background: linear-gradient(90deg,rgba(255,178,36,.16),rgba(255,178,36,.05));
+                color: var(--amber);
+                border-bottom: 1px solid rgba(255,178,36,.3)
+            }
+
+            .banner.dead {
+                background: linear-gradient(90deg,rgba(255,84,112,.16),rgba(255,84,112,.05));
+                color: #FF9AAC;
+                border-bottom: 1px solid rgba(255,84,112,.3)
+            }
+
+        #work {
+            flex: 1;
+            display: flex;
+            min-height: 0;
+            position: relative
+        }
+
+        #sidebar {
+            width: 242px;
+            flex: none;
+            border-right: 1px solid var(--line);
+            background: rgba(10,13,26,.6);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 16px 12px;
+            animation: fadein .5s .1s both
+        }
+
+        @keyframes fadein {
+            from {
+                opacity: 0
+            }
+
+            to {
+                opacity: 1
+            }
+        }
+
+        .sb-group {
+            margin-bottom: 20px
+        }
+
+        .sb-title {
+            font-size: 10.5px;
+            font-weight: 800;
+            letter-spacing: .11em;
+            text-transform: uppercase;
+            color: var(--tx3);
+            padding: 0 10px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between
+        }
+
+        .navitem {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 9px 10px;
+            border-radius: 10px;
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--tx2);
+            transition: .15s;
+            border: 1px solid transparent;
+            text-align: left
+        }
+
+            .navitem:hover {
+                color: var(--tx);
+                background: rgba(124,92,255,.08)
+            }
+
+            .navitem.on {
+                color: #fff;
+                background: linear-gradient(90deg,rgba(108,76,241,.35),rgba(74,91,255,.12));
+                border-color: rgba(124,92,255,.4)
+            }
+
+            .navitem .cnt {
+                margin-left: auto;
+                font-family: var(--mono);
+                font-size: 11px;
+                color: var(--tx3);
+                background: rgba(124,92,255,.1);
+                padding: 1px 7px;
+                border-radius: 99px
+            }
+
+            .navitem.on .cnt {
+                color: #D9CFFF
+            }
+
+            .navitem .vdel {
+                opacity: 0;
+                padding: 2px;
+                border-radius: 6px;
+                color: var(--tx3);
+                flex: none
+            }
+
+            .navitem:hover .vdel {
+                opacity: 1
+            }
+
+            .navitem .vdel:hover {
+                color: var(--rose);
+                background: rgba(255,84,112,.15)
+            }
+
+        .viewform {
+            display: flex;
+            gap: 6px;
+            padding: 4px 6px
+        }
+
+            .viewform .input {
+                padding: 7px 10px;
+                font-size: 12.5px
+            }
+
+        .sb-stats {
+            margin-top: auto;
+            background: rgba(124,92,255,.06);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            padding: 12px;
+            font-family: var(--mono);
+            font-size: 11px;
+            color: var(--tx3)
+        }
+
+            .sb-stats .row {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 5px
+            }
+
+                .sb-stats .row b {
+                    color: var(--tx2);
+                    font-weight: 600
+                }
+
+        #main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column
+        }
+
+        #toolbar {
+            flex: none;
+            padding: 14px 18px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            border-bottom: 1px solid var(--line)
+        }
+
+        .tb-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap
+        }
+
+        .viewtitle {
+            font-family: var(--disp);
+            font-weight: 700;
+            font-size: 17px;
+            display: flex;
+            align-items: center;
+            gap: 10px
+        }
+
+            .viewtitle .chip {
+                font-family: var(--mono)
+            }
+
+        .searchwrap {
+            position: relative;
+            flex: 1;
+            min-width: 180px;
+            max-width: 420px
+        }
+
+            .searchwrap svg {
+                position: absolute;
+                left: 11px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: var(--tx3);
+                pointer-events: none
+            }
+
+            .searchwrap .input {
+                padding-left: 36px
+            }
+
+        .fchips {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap
+        }
+
+        .fchip {
+            padding: 6px 13px;
+            border-radius: 99px;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--tx3);
+            border: 1px solid var(--line);
+            transition: .15s
+        }
+
+            .fchip:hover {
+                color: var(--tx);
+                border-color: var(--line2)
+            }
+
+            .fchip.on {
+                color: #0D1020;
+                background: var(--cyan);
+                border-color: var(--cyan);
+                box-shadow: 0 0 14px rgba(34,211,238,.4)
+            }
+
+                .fchip.on.amber {
+                    background: var(--amber);
+                    border-color: var(--amber);
+                    box-shadow: 0 0 14px rgba(255,178,36,.4)
+                }
+
+                .fchip.on.rose {
+                    background: var(--rose);
+                    border-color: var(--rose);
+                    color: #fff;
+                    box-shadow: 0 0 14px rgba(255,84,112,.4)
+                }
+
+        .laybtn {
+            padding: 7px;
+            border-radius: 9px;
+            color: var(--tx3);
+            border: 1px solid var(--line)
+        }
+
+            .laybtn.on {
+                color: var(--cyan);
+                border-color: rgba(34,211,238,.5);
+                background: rgba(34,211,238,.1)
+            }
+
+        .bulkbar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: rgba(124,92,255,.1);
+            border: 1px solid rgba(124,92,255,.35);
+            border-radius: 12px;
+            padding: 8px 12px;
+            flex-wrap: wrap;
+            animation: drop .25s both
+        }
+
+            .bulkbar b {
+                font-size: 13px
+            }
+
+        #listwrap {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px;
+            min-height: 0
+        }
+
+        .notegrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill,minmax(248px,1fr));
+            gap: 15px;
+            align-content: start
+        }
+
+            .notegrid.listmode {
+                grid-template-columns: 1fr;
+                gap: 9px
+            }
+
+        .note-card {
+            position: relative;
+            background: linear-gradient(160deg,#F8F2E5,var(--paper) 55%,var(--paper2));
+            color: var(--ink);
+            border-radius: var(--r);
+            padding: 15px 16px 12px 20px;
+            cursor: pointer;
+            transition: transform .18s,box-shadow .18s;
+            box-shadow: 0 8px 22px rgba(0,0,0,.42);
+            overflow: hidden;
+            animation: cardin .45s cubic-bezier(.2,.8,.3,1) both;
+            border: 2px solid transparent
+        }
+
+        @keyframes cardin {
+            from {
+                opacity: 0;
+                transform: translateY(16px) scale(.97)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .note-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 34px rgba(0,0,0,.5),0 6px 26px rgba(124,92,255,.22)
+        }
+
+        .note-card.selected {
+            border-color: var(--violet);
+            box-shadow: 0 0 0 3px rgba(124,92,255,.35),0 10px 26px rgba(0,0,0,.5)
+        }
+
+        .note-card.dragging {
+            opacity: .4;
+            transform: scale(.97)
+        }
+
+        .note-card.dropbefore {
+            box-shadow: -5px 0 0 var(--cyan),0 8px 22px rgba(0,0,0,.42)
+        }
+
+        .note-card.dropafter {
+            box-shadow: 5px 0 0 var(--cyan),0 8px 22px rgba(0,0,0,.42)
+        }
+
+        .note-card .spine {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 5px
+        }
+
+        .st-synced .spine {
+            background: linear-gradient(180deg,var(--lime),#4D7C0F)
+        }
+
+        .st-pending .spine {
+            background: linear-gradient(180deg,var(--amber),#B45309)
+        }
+
+        .st-error .spine {
+            background: linear-gradient(180deg,var(--rose),#9F1239)
+        }
+
+        .st-deleting .spine {
+            background: linear-gradient(180deg,#9AA3C7,#4B5563)
+        }
+
+        .note-card .fold {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 20px;
+            height: 20px;
+            background: linear-gradient(225deg,var(--bg0) 49%,#D8CDB2 50%);
+            border-bottom-left-radius: 6px
+        }
+
+        .note-card h3 {
+            font-size: 15px;
+            font-weight: 800;
+            line-height: 1.3;
+            margin-bottom: 6px;
+            padding-right: 16px;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden
+        }
+
+        .note-card .snippet {
+            font-size: 12.5px;
+            color: var(--ink2);
+            white-space: pre-line;
+            word-break: break-word;
+            display: -webkit-box;
+            -webkit-line-clamp: 4;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            min-height: 18px;
+            margin-bottom: 11px
+        }
+
+        .note-card footer {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: #8A7F68;
+            border-top: 1px dashed rgba(107,98,80,.3);
+            padding-top: 8px
+        }
+
+            .note-card footer .st {
+                margin-left: auto;
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-weight: 700
+            }
+
+        .note-card .sdot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%
+        }
+
+        .st-synced .sdot {
+            background: #65A30D
+        }
+
+        .st-pending .sdot {
+            background: #D97706;
+            animation: pulse 1.6s infinite
+        }
+
+        .st-error .sdot {
+            background: #E11D48
+        }
+
+        .st-deleting .sdot {
+            background: #6B7280
+        }
+
+        .st-synced .st {
+            color: #4D7C0F
+        }
+
+        .st-pending .st {
+            color: #B45309
+        }
+
+        .st-error .st {
+            color: #BE123C
+        }
+
+        .st-deleting .st {
+            color: #4B5563
+        }
+
+        .note-card .card-actions {
+            position: absolute;
+            right: 8px;
+            bottom: 34px;
+            display: flex;
+            gap: 4px;
+            opacity: 0;
+            transition: .15s
+        }
+
+        .note-card:hover .card-actions {
+            opacity: 1
+        }
+
+        .card-actions button {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(34,27,15,.08);
+            color: var(--ink2)
+        }
+
+            .card-actions button:hover {
+                background: rgba(225,29,72,.15);
+                color: #BE123C
+            }
+
+            .card-actions button.mv:hover {
+                background: rgba(108,76,241,.15);
+                color: #5B3DF5
+            }
+
+        .note-card.trashed {
+            background: linear-gradient(160deg,#EDE8DA,var(--paperdim));
+            filter: saturate(.55)
+        }
+
+            .note-card.trashed h3 {
+                color: #57503F
+            }
+
+        .trashstamp {
+            position: absolute;
+            top: 9px;
+            right: 26px;
+            font-family: var(--mono);
+            font-size: 9.5px;
+            font-weight: 700;
+            color: #BE123C;
+            border: 1.5px solid rgba(190,18,60,.5);
+            border-radius: 6px;
+            padding: 1px 7px;
+            transform: rotate(4deg);
+            letter-spacing: .08em;
+            background: rgba(255,255,255,.4)
+        }
+
+        .selbox {
+            position: absolute;
+            top: 9px;
+            left: 12px;
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            border: 2px solid rgba(107,98,80,.5);
+            background: rgba(255,255,255,.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            z-index: 2;
+            transition: .15s
+        }
+
+            .selbox.on {
+                background: var(--violet);
+                border-color: var(--violet)
+            }
+
+        .note-card.bulkmode h3, .note-card.bulkmode .snippet {
+            padding-left: 22px
+        }
+
+        .listmode .note-card {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 12px 16px 12px 20px
+        }
+
+            .listmode .note-card h3 {
+                flex: 0 0 220px;
+                margin: 0;
+                -webkit-line-clamp: 1
+            }
+
+            .listmode .note-card .snippet {
+                flex: 1;
+                margin: 0;
+                -webkit-line-clamp: 1
+            }
+
+            .listmode .note-card footer {
+                flex: none;
+                border: none;
+                padding: 0;
+                width: 210px;
+                justify-content: flex-end
+            }
+
+            .listmode .note-card .card-actions {
+                position: static;
+                opacity: 1;
+                bottom: auto;
+                right: auto
+            }
+
+        .empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 70px 20px;
+            color: var(--tx3);
+            animation: fadein .5s both
+        }
+
+            .empty .eicon {
+                width: 76px;
+                height: 76px;
+                border-radius: 22px;
+                background: rgba(124,92,255,.08);
+                border: 1px dashed var(--line2);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 18px;
+                color: var(--violet)
+            }
+
+            .empty h3 {
+                font-family: var(--disp);
+                font-size: 16px;
+                color: var(--tx2);
+                margin-bottom: 7px;
+                font-weight: 700
+            }
+
+            .empty p {
+                font-size: 13px;
+                max-width: 340px;
+                margin-bottom: 18px
+            }
+
+        /* ---------- drawer ---------- */
+        #drawer {
+            flex: none;
+            width: 0;
+            overflow: hidden;
+            border-left: 1px solid transparent;
+            transition: width .3s cubic-bezier(.2,.8,.3,1);
+            background: rgba(12,16,32,.92);
+            display: flex;
+            flex-direction: column;
+            min-height: 0
+        }
+
+            #drawer.open {
+                width: 480px;
+                border-left-color: var(--line)
+            }
+
+        .dw-inner {
+            width: 480px;
+            max-width: 92vw;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            min-height: 0
+        }
+
+        .dw-head {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--line)
+        }
+
+            .dw-head .vbadge {
+                font-family: var(--mono);
+                font-size: 12px;
+                font-weight: 700;
+                color: var(--cyan);
+                background: rgba(34,211,238,.1);
+                border: 1px solid rgba(34,211,238,.35);
+                padding: 3px 10px;
+                border-radius: 99px
+            }
+
+        .dw-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-height: 0
+        }
+
+        .dw-banner {
+            border-radius: 11px;
+            padding: 10px 13px;
+            font-size: 12.5px;
+            display: flex;
+            gap: 9px;
+            align-items: flex-start;
+            line-height: 1.45
+        }
+
+            .dw-banner.info {
+                background: rgba(34,211,238,.08);
+                border: 1px solid rgba(34,211,238,.3);
+                color: #9BE8F5
+            }
+
+            .dw-banner.warn {
+                background: rgba(255,178,36,.09);
+                border: 1px solid rgba(255,178,36,.35);
+                color: #FFD48A
+            }
+
+            .dw-banner.rose {
+                background: rgba(255,84,112,.09);
+                border: 1px solid rgba(255,84,112,.35);
+                color: #FF9AAC
+            }
+
+        .dw-title {
+            width: 100%;
+            background: linear-gradient(160deg,#F8F2E5,var(--paper));
+            color: var(--ink);
+            border: none;
+            border-radius: 12px;
+            padding: 13px 15px;
+            font-size: 17px;
+            font-weight: 800;
+            box-shadow: inset 0 0 0 1px rgba(107,98,80,.25)
+        }
+
+            .dw-title:focus {
+                outline: none;
+                box-shadow: inset 0 0 0 2px var(--violet)
+            }
+
+            .dw-title:disabled {
+                opacity: .75
+            }
+
+        .dw-content {
+            width: 100%;
+            flex: 1;
+            min-height: 220px;
+            resize: none;
+            background: repeating-linear-gradient(var(--paper),var(--paper) 27px,#E4D9BF 28px);
+            color: var(--ink);
+            border: none;
+            border-radius: 12px;
+            padding: 10px 15px;
+            font-size: 14px;
+            line-height: 28px;
+            box-shadow: inset 0 0 0 1px rgba(107,98,80,.25);
+            font-family: var(--body)
+        }
+
+            .dw-content:focus {
+                outline: none;
+                box-shadow: inset 0 0 0 2px var(--violet)
+            }
+
+            .dw-content:disabled {
+                opacity: .75
+            }
+
+        .counters {
+            display: flex;
+            justify-content: space-between;
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: var(--tx3)
+        }
+
+            .counters .warn {
+                color: var(--amber)
+            }
+
+            .counters .over {
+                color: var(--rose);
+                font-weight: 700
+            }
+
+        .dw-meta {
+            background: rgba(7,10,20,.55);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-family: var(--mono);
+            font-size: 11.5px
+        }
+
+            .dw-meta .mrow {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 4px 0;
+                color: var(--tx3)
+            }
+
+                .dw-meta .mrow b {
+                    color: var(--tx2);
+                    font-weight: 600;
+                    margin-left: auto;
+                    text-align: right;
+                    word-break: break-all;
+                    display: flex;
+                    align-items: center;
+                    gap: 6px
+                }
+
+            .dw-meta .copybtn {
+                padding: 2px;
+                border-radius: 5px;
+                color: var(--tx3)
+            }
+
+                .dw-meta .copybtn:hover {
+                    color: var(--cyan);
+                    background: rgba(34,211,238,.12)
+                }
+
+        .dw-json {
+            background: #070A14;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 13px;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            color: #B7C3EE;
+            overflow: auto;
+            max-height: 280px;
+            white-space: pre;
+            line-height: 1.55
+        }
+
+        .dw-foot {
+            flex: none;
+            padding: 13px 18px;
+            border-top: 1px solid var(--line);
+            display: flex;
+            gap: 9px;
+            flex-wrap: wrap;
+            align-items: center;
+            background: rgba(10,13,26,.7)
+        }
+
+        .dw-confirm {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 10px 18px;
+            background: rgba(255,178,36,.1);
+            border-top: 1px solid rgba(255,178,36,.35);
+            font-size: 12.5px;
+            color: var(--amber);
+            animation: drop .2s both;
+            flex-wrap: wrap
+        }
+
+        .dirtychip {
+            font-size: 11px;
+            color: var(--amber);
+            display: inline-flex;
+            gap: 5px;
+            align-items: center;
+            font-weight: 700
+        }
+
+        /* ---------- console ---------- */
+        #console {
+            flex: none;
+            position: relative;
+            background: rgba(8,11,22,.94);
+            border-top: 1px solid var(--line2);
+            z-index: 25;
+            backdrop-filter: blur(10px)
+        }
+
+        #conresize {
+            position: absolute;
+            top: -4px;
+            left: 0;
+            right: 0;
+            height: 8px;
+            cursor: ns-resize;
+            z-index: 5
+        }
+
+            #conresize:hover::after {
+                content: '';
+                position: absolute;
+                left: 0;
+                right: 0;
+                top: 3px;
+                height: 2px;
+                background: linear-gradient(90deg,var(--violet),var(--cyan))
+            }
+
+        #constrip {
+            height: var(--strip);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 0 16px;
+            cursor: pointer;
+            user-select: none;
+            font-family: var(--mono);
+            font-size: 11.5px;
+            color: var(--tx3)
+        }
+
+            #constrip:hover {
+                background: rgba(124,92,255,.05)
+            }
+
+            #constrip .seg-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                white-space: nowrap
+            }
+
+            #constrip b {
+                color: var(--tx2);
+                font-weight: 600
+            }
+
+            #constrip .hints {
+                margin-left: auto;
+                display: flex;
+                gap: 10px;
+                align-items: center
+            }
+
+        #conbody {
+            height: 0;
+            overflow: hidden;
+            transition: height .28s cubic-bezier(.2,.8,.3,1);
+            display: flex;
+            flex-direction: column
+        }
+
+        #console.open #conbody {
+            height: var(--conh,300px)
+        }
+
+        .contabs {
+            flex: none;
+            display: flex;
+            gap: 2px;
+            padding: 8px 12px 0;
+            border-bottom: 1px solid var(--line)
+        }
+
+        .contab {
+            padding: 8px 15px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: var(--tx3);
+            border-radius: 9px 9px 0 0;
+            border: 1px solid transparent;
+            border-bottom: none;
+            display: inline-flex;
+            gap: 7px;
+            align-items: center
+        }
+
+            .contab:hover {
+                color: var(--tx)
+            }
+
+            .contab.on {
+                color: var(--cyan);
+                background: rgba(34,211,238,.07);
+                border-color: var(--line)
+            }
+
+            .contab .n {
+                font-family: var(--mono);
+                font-size: 10px;
+                background: rgba(255,178,36,.2);
+                color: var(--amber);
+                border-radius: 99px;
+                padding: 0 6px
+            }
+
+        .conpane {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            min-height: 0
+        }
+
+        .phasegrid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 14px
+        }
+
+        .phase {
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            padding: 12px 15px;
+            background: rgba(124,92,255,.04);
+            transition: .3s
+        }
+
+            .phase.active {
+                border-color: var(--cyan);
+                background: rgba(34,211,238,.09);
+                box-shadow: 0 0 22px rgba(34,211,238,.2)
+            }
+
+            .phase .ph-t {
+                font-size: 12px;
+                font-weight: 800;
+                display: flex;
+                gap: 8px;
+                align-items: center;
+                margin-bottom: 4px
+            }
+
+            .phase .ph-d {
+                font-family: var(--mono);
+                font-size: 10.5px;
+                color: var(--tx3)
+            }
+
+        .statgrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit,minmax(120px,1fr));
+            gap: 10px;
+            margin-bottom: 14px
+        }
+
+        .stat {
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 10px 13px;
+            background: rgba(7,10,20,.5)
+        }
+
+            .stat .sv {
+                font-family: var(--mono);
+                font-size: 20px;
+                font-weight: 700
+            }
+
+            .stat .sk {
+                font-size: 10.5px;
+                color: var(--tx3);
+                font-weight: 700;
+                letter-spacing: .05em;
+                text-transform: uppercase;
+                margin-top: 2px
+            }
+
+        .conrow {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 12px
+        }
+
+        .conlist {
+            display: flex;
+            flex-direction: column;
+            gap: 7px
+        }
+
+        .qitem {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            padding: 9px 13px;
+            background: rgba(124,92,255,.04);
+            font-size: 12.5px;
+            flex-wrap: wrap
+        }
+
+            .qitem .qt {
+                font-family: var(--mono);
+                font-size: 10.5px;
+                font-weight: 700;
+                padding: 2px 8px;
+                border-radius: 6px
+            }
+
+        .qt.POST {
+            background: rgba(163,230,53,.15);
+            color: var(--lime)
+        }
+
+        .qt.PUT {
+            background: rgba(124,92,255,.2);
+            color: #B9A6FF
+        }
+
+        .qt.DELETE {
+            background: rgba(255,84,112,.15);
+            color: #FF7A92
+        }
+
+        .qitem .qtitle {
+            font-weight: 700;
+            flex: 1;
+            min-width: 120px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap
+        }
+
+        .qitem .qmeta {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            color: var(--tx3)
+        }
+
+        .logrow {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            background: rgba(7,10,20,.5);
+            overflow: hidden
+        }
+
+            .logrow .lr-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 7px 12px;
+                cursor: pointer;
+                font-family: var(--mono);
+                font-size: 11.5px
+            }
+
+                .logrow .lr-head:hover {
+                    background: rgba(124,92,255,.07)
+                }
+
+            .logrow .m {
+                font-weight: 700;
+                width: 52px
+            }
+
+        .m.GET {
+            color: var(--cyan)
+        }
+
+        .m.POST {
+            color: var(--lime)
+        }
+
+        .m.PUT {
+            color: #B9A6FF
+        }
+
+        .m.DELETE {
+            color: #FF7A92
+        }
+
+        .logrow .lp {
+            color: var(--tx2);
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap
+        }
+
+        .logrow .sc {
+            font-weight: 700;
+            padding: 1px 8px;
+            border-radius: 6px;
+            font-size: 10.5px
+        }
+
+        .sc.s2 {
+            background: rgba(163,230,53,.15);
+            color: var(--lime)
+        }
+
+        .sc.s4 {
+            background: rgba(255,178,36,.16);
+            color: var(--amber)
+        }
+
+        .sc.s49 {
+            background: rgba(255,84,112,.16);
+            color: #FF7A92
+        }
+
+        .sc.s0 {
+            background: rgba(154,163,199,.15);
+            color: var(--tx2)
+        }
+
+        .logrow .lt {
+            color: var(--tx3);
+            font-size: 10.5px;
+            width: 64px;
+            text-align: right
+        }
+
+        .logrow .lr-body {
+            border-top: 1px solid var(--line);
+            padding: 11px 13px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap
+        }
+
+            .logrow .lr-body pre {
+                flex: 1;
+                min-width: 220px;
+                background: #070A14;
+                border-radius: 9px;
+                padding: 10px;
+                font-family: var(--mono);
+                font-size: 10.5px;
+                color: #B7C3EE;
+                overflow: auto;
+                max-height: 200px;
+                white-space: pre-wrap;
+                word-break: break-word
+            }
+
+            .logrow .lr-body .pk {
+                font-size: 10px;
+                color: var(--tx3);
+                font-weight: 800;
+                letter-spacing: .08em;
+                margin-bottom: 5px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center
+            }
+
+        .standgrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit,minmax(270px,1fr));
+            gap: 14px
+        }
+
+        .standbox {
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 15px;
+            background: rgba(124,92,255,.04)
+        }
+
+            .standbox h4 {
+                font-size: 12px;
+                font-weight: 800;
+                letter-spacing: .07em;
+                text-transform: uppercase;
+                color: var(--tx2);
+                margin-bottom: 12px;
+                display: flex;
+                gap: 8px;
+                align-items: center
+            }
+
+            .standbox .desc {
+                font-size: 11.5px;
+                color: var(--tx3);
+                margin-top: 9px;
+                line-height: 1.5
+            }
+
+        .benchbtns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px
+        }
+
+        .sliderrow {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px
+        }
+
+            .sliderrow .val {
+                font-family: var(--mono);
+                font-size: 12px;
+                color: var(--cyan);
+                width: 64px;
+                text-align: right;
+                flex: none
+            }
+
+        .conflict-item {
+            border: 1px solid rgba(255,178,36,.35);
+            background: rgba(255,178,36,.06);
+            border-radius: 11px;
+            padding: 10px 13px;
+            font-size: 12.5px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap
+        }
+
+        .emptycon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 9px;
+            padding: 34px;
+            color: var(--tx3);
+            font-size: 13px;
+            text-align: center
+        }
+
+            .emptycon .okbig {
+                width: 52px;
+                height: 52px;
+                border-radius: 50%;
+                background: rgba(163,230,53,.12);
+                border: 1px solid rgba(163,230,53,.4);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--lime)
+            }
+
+        /* ---------- toasts / modal ---------- */
+        #toasts {
+            position: fixed;
+            top: calc(var(--topbar) + 12px);
+            right: 16px;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            width: 360px;
+            max-width: calc(100vw - 24px)
+        }
+
+        .toast {
+            position: relative;
+            background: rgba(16,21,42,.96);
+            border: 1px solid var(--line2);
+            border-radius: 13px;
+            padding: 12px 14px;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            box-shadow: var(--shadow);
+            animation: toastin .35s cubic-bezier(.2,.8,.3,1.15) both;
+            overflow: hidden;
+            backdrop-filter: blur(8px)
+        }
+
+        @keyframes toastin {
+            from {
+                opacity: 0;
+                transform: translateX(40px)
+            }
+
+            to {
+                opacity: 1;
+                transform: none
+            }
+        }
+
+        .toast.out {
+            animation: toastout .25s both
+        }
+
+        @keyframes toastout {
+            to {
+                opacity: 0;
+                transform: translateX(40px)
+            }
+        }
+
+        .toast .ti {
+            flex: none;
+            margin-top: 1px
+        }
+
+        .toast.info .ti {
+            color: var(--cyan)
+        }
+
+        .toast.success .ti {
+            color: var(--lime)
+        }
+
+        .toast.warn .ti {
+            color: var(--amber)
+        }
+
+        .toast.danger .ti {
+            color: var(--rose)
+        }
+
+        .toast .tm {
+            flex: 1;
+            font-size: 13px;
+            line-height: 1.45
+        }
+
+            .toast .tm small {
+                display: block;
+                color: var(--tx3);
+                font-size: 11.5px;
+                margin-top: 2px
+            }
+
+        .toast .ta {
+            flex: none;
+            font-size: 12.5px;
+            font-weight: 800;
+            color: var(--cyan);
+            padding: 4px 9px;
+            border-radius: 8px;
+            border: 1px solid rgba(34,211,238,.4)
+        }
+
+            .toast .ta:hover {
+                background: rgba(34,211,238,.14)
+            }
+
+        .toast .tx {
+            flex: none;
+            color: var(--tx3);
+            padding: 2px
+        }
+
+            .toast .tx:hover {
+                color: var(--tx)
+            }
+
+        .toast .tp {
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            height: 2.5px;
+            background: linear-gradient(90deg,var(--violet),var(--cyan));
+            animation: tprog linear both
+        }
+
+        @keyframes tprog {
+            from {
+                width: 100%
+            }
+
+            to {
+                width: 0
+            }
+        }
+
+        #modal {
+            position: fixed;
+            inset: 0;
+            z-index: 300;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(4,6,12,.7);
+            backdrop-filter: blur(5px);
+            animation: fadein .2s both;
+            padding: 20px
+        }
+
+        .modal-card {
+            width: 420px;
+            max-width: 100%;
+            background: var(--panel2);
+            border: 1px solid var(--line2);
+            border-radius: 18px;
+            padding: 24px;
+            box-shadow: var(--shadow);
+            animation: rise .3s cubic-bezier(.2,.8,.3,1.1) both
+        }
+
+            .modal-card h3 {
+                font-family: var(--disp);
+                font-size: 16px;
+                margin-bottom: 10px;
+                display: flex;
+                gap: 10px;
+                align-items: center
+            }
+
+            .modal-card p {
+                font-size: 13.5px;
+                color: var(--tx2);
+                margin-bottom: 20px;
+                line-height: 1.55
+            }
+
+            .modal-card .mrow {
+                display: flex;
+                gap: 10px;
+                justify-content: flex-end
+            }
+
+        #scrim {
+            position: fixed;
+            inset: 0;
+            z-index: 35;
+            background: rgba(4,6,12,.6);
+            backdrop-filter: blur(3px);
+            animation: fadein .2s both
+        }
+
+        /* ---------- responsive ---------- */
+        @media (max-width:1240px) {
+            #drawer.open {
+                position: fixed;
+                right: 0;
+                top: var(--topbar);
+                bottom: var(--strip);
+                width: 480px;
+                max-width: 94vw;
+                z-index: 40;
+                box-shadow: -20px 0 60px rgba(0,0,0,.6)
+            }
+
+            .dw-inner {
+                width: 100%
+            }
+        }
+
+        @media (max-width:960px) {
+            #sidebar {
+                position: fixed;
+                left: 0;
+                top: var(--topbar);
+                bottom: var(--strip);
+                z-index: 45;
+                transform: translateX(-105%);
+                transition: transform .28s cubic-bezier(.2,.8,.3,1);
+                box-shadow: 20px 0 60px rgba(0,0,0,.6);
+                background: rgba(10,13,26,.97)
+            }
+
+                #sidebar.mobopen {
+                    transform: none
+                }
+
+            .auth {
+                flex-direction: column;
+                gap: 28px;
+                align-items: stretch
+            }
+
+            .auth-left {
+                max-width: none
+            }
+
+            .auth-card {
+                width: 100%
+            }
+
+            .diagram {
+                display: none
+            }
+
+            #constrip .hints {
+                display: none
+            }
+
+            .listmode .note-card h3 {
+                flex: 0 0 150px
+            }
+
+            .listmode .note-card footer {
+                width: auto
+            }
+
+                .listmode .note-card footer .ft-date {
+                    display: none
+                }
+        }
+
+        @media (max-width:640px) {
+            .tb-brand .wordmark, .tb-brand .brandsub, .syncbtn .ss, .userchip .ul, .netled span {
+                display: none
+            }
+
+            #topbar {
+                gap: 7px;
+                padding: 0 10px
+            }
+
+            .syncbtn {
+                padding: 7px 10px
+            }
+
+                .syncbtn .sl {
+                    display: none
+                }
+
+            #drawer.open {
+                top: 0;
+                bottom: 0;
+                width: 100vw;
+                max-width: 100vw;
+                z-index: 60
+            }
+
+            .notegrid {
+                grid-template-columns: 1fr
+            }
+
+            #listwrap {
+                padding: 12px
+            }
+
+            #toolbar {
+                padding: 11px 12px 8px
+            }
+
+            .listmode .note-card {
+                flex-wrap: wrap
+            }
+
+                .listmode .note-card .snippet {
+                    flex-basis: 100%;
+                    order: 3
+                }
+
+            #constrip {
+                gap: 10px;
+                font-size: 10.5px
+            }
+
+                #constrip .seg-item.opt {
+                    display: none
+                }
+
+            .auth h1 {
+                font-size: 24px
+            }
+
+            .features {
+                display: none
+            }
+
+            #toasts {
+                top: auto;
+                bottom: calc(var(--strip) + 10px)
+            }
+        }
+
+        @media (prefers-reduced-motion:reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important
+            }
+        }
+    </style>
+</head>
+<body>
+    <svg width="0" height="0" style="position:absolute">
+        <defs>
+            <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C5CFF" /><stop offset="1" stop-color="#22D3EE" /></linearGradient>
+        </defs>
+    </svg>
+    <div id="bg"><div class="aur a1"></div><div class="aur a2"></div><div class="aur a3"></div><div class="grid"></div><div class="grain"></div><div class="vig"></div></div>
+    <div id="root"></div>
+    <div id="toasts" aria-live="polite"></div>
+    <div id="modalroot"></div>
+    <script>
+'use strict';
+/* ============================================================
+           SyncNotes — веб-клиент к контракту API (2026-10-29)
+           Формат: camelCase · ISO 8601 UTC (Z, без мс) · UUID v4
+           Списки: { items, totalCount } — без пагинации
+           ============================================================ */
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uuid=()=> (crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)}));
+const isoZ=d=>new Date(d).toISOString().replace(/\.\d{3}Z$/,'Z');
+const nowIso=()=>isoZ(Date.now());
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const DT_FMT=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const D_FMT=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit'});
+const fmtDT=s=>s?DT_FMT.format(new Date(s)):'—';
+function rel(s){ if(!s)return '—'; const d=Date.now()-new Date(s).getTime();
+          if(d<45e3)return'только что'; if(d<36e5)return Math.floor(d/6e4)+' мин назад';
+          if(d<864e5)return Math.floor(d/36e5)+' ч назад'; if(d<7*864e5)return Math.floor(d/864e5)+' дн назад';
+          return D_FMT.format(new Date(s)); }
+function hl(text,q){ const t=String(text??''); if(!q)return esc(t);
+          const rx=new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');
+          return t.split(rx).map((p,i)=>i%2?'<mark>'+esc(p)+'</mark>':esc(p)).join(''); }
+function download(name,text){ const b=new Blob([text],{type:'application/json;charset=utf-8'});
+          const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),3000); }
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); }
+          catch{ const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
+            document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+          toast('success','Скопировано в буфер обмена'); }
+const LS={ get(k,f){ try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch{return f}},
+          set(k,v){ try{localStorage.setItem(k,JSON.stringify(v))}catch{} }, del(k){try{localStorage.removeItem(k)}catch{}} };
+
+/* ---------- icons ---------- */
+const IC={
+logo:'<path d="M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4"/><path d="M4 20v-4h4M20 4v4h-4"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+x:'<path d="M18 6L6 18M6 6l12 12"/>',check:'<path d="M20 6L9 17l-5-5"/>',
+chevD:'<path d="M6 9l6 6 6-6"/>',chevU:'<path d="M18 15l-6-6-6 6"/>',chevL:'<path d="M15 18l-6-6 6-6"/>',chevR:'<path d="M9 18l6-6-6-6"/>',
+refresh:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>',
+trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/>',
+pen:'<path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+wifi:'<path d="M1.42 9a16 16 0 0 1 21.16 0M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/>',
+wifioff:'<path d="M1 1l22 22M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01M5 12.55a11 11 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.9 15.9 0 0 1 4.7-2.88"/>',
+cloud:'<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+alert:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/>',
+info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+key:'<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+server:'<rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22"/>',
+zap:'<path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>',
+book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+save:'<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/>',
+user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+send:'<path d="M22 2L11 13M22 2L15 22l-4-9-9-4z"/>',
+filter:'<path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/>',
+menu:'<path d="M3 6h18M3 12h18M3 18h18"/>',
+terminal:'<path d="M4 17l6-6-6-6M12 19h8"/>'
+};
+const icon=(n,s=17,cls='')=>`<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${n==='logo'?'url(#lg)':'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
+
+/* ---------- state ---------- */
+const defaultSettings=()=>({mode:'demo',baseUrl:'http://localhost:5000',demo:{latency:220,ttl:1800},
+          console:{open:false,tab:'sync',h:300},sort:'upd_desc',layout:'grid',autoSync:true,pushOnChange:true,seenWelcome:false});
+const defaultData=()=>({notes:{},queue:[],rejected:[],conflicts:[],order:[],views:[],lastSyncAt:null,lastRunAt:null,serverCount:0});
+const S={
+          settings:Object.assign(defaultSettings(),LS.get('sn:settings',{})),
+          session:null, data:defaultData(), log:[],
+          net:{online:navigator.onLine,sim:false,reachable:null},
+          sync:{running:false,phase:null,lastSummary:null},
+          ui:{screen:'auth',authTab:'login',authDraft:{login:'',pass:''},authErr:null,authLoading:false,authShowPass:false,connTest:null,
+              view:'notes',search:'',filter:'all',bulk:false,sel:new Set(),viewSaving:false,mobSidebar:false,
+              drawer:null,logFilter:'',logOpen:null,toasts:[],modal:null}
+};
+S.settings.demo=Object.assign({latency:220,ttl:1800},S.settings.demo);
+S.settings.console=Object.assign({open:false,tab:'sync',h:300},S.settings.console);
+const saveSettings=()=>LS.set('sn:settings',S.settings);
+const serverKey=()=>S.settings.mode==='demo'?'demo':S.settings.baseUrl.replace(/\/+$/,'');
+const sessKey=()=>'sn:session:'+serverKey();
+const dataKey=login=>'sn:data:'+serverKey()+':'+login;
+let persistT=null;
+function persist(){ if(!S.session)return; clearTimeout(persistT);
+          persistT=setTimeout(()=>LS.set(dataKey(S.session.login),S.data),250); }
+function persistNow(){ if(!S.session)return; clearTimeout(persistT); LS.set(dataKey(S.session.login),S.data); }
+function persistSession(){ if(S.session)LS.set(sessKey(),{login:S.session.login,refreshToken:S.session.refreshToken}); else LS.del(sessKey()); }
+const netOnline=()=>S.net.online&&!S.net.sim;
+
+/* ---------- toasts ---------- */
+let toastSeq=0; const toastActions={};
+function toast(type,msg,opts={}){ const id='t'+(++toastSeq);
+          const t={id,type,msg,sub:opts.sub,ttl:opts.ttl??4200,action:opts.action};
+          if(opts.action)toastActions[id]=opts.action.fn;
+          S.ui.toasts.push(t); if(S.ui.toasts.length>5){const old=S.ui.toasts.shift();delete toastActions[old.id];}
+          renderToasts();
+          t.timer=setTimeout(()=>dismissToast(id),t.ttl);
+          return id; }
+function dismissToast(id){ const i=S.ui.toasts.findIndex(t=>t.id===id); if(i<0)return;
+          clearTimeout(S.ui.toasts[i].timer); delete toastActions[id];
+          const el=document.getElementById(id); if(el){el.classList.add('out');setTimeout(()=>{S.ui.toasts.splice(S.ui.toasts.findIndex(t=>t.id===id),1);renderToasts();},240);}
+          else{S.ui.toasts.splice(i,1);renderToasts();} }
+
+/* ---------- demo server (полная реализация контракта) ---------- */
+const Demo={
+          db:null,
+          load(){ this.db=LS.get('sn:demo:db',null); if(!this.db)this.reset(); },
+          save(){ LS.set('sn:demo:db',this.db); },
+          reset(){
+            const uid=uuid(), now=Date.now(), H=36e5, D=864e5;
+            const mk=(title,content,ver,cAgo,uAgo,del=false)=>({id:uuid(),uid,title,content,isDeleted:del,
+              createdAt:isoZ(now-cAgo),updatedAt:isoZ(now-uAgo),version:ver});
+            this.db={users:[{id:uid,login:'demo',password:'demo1234'}],access:{},refresh:{},notes:[
+              mk('Список покупок','Молоко 2 л\nХлеб бородинский\nЯйца С0 — десяток\nСыр гауда 300 г\nКофе в зёрнах (арабика)\nЯблоки гренни\nПакеты для мусора 60 л',3,2*D,2*H),
+              mk('Идеи для проекта','Заметки с синхронизацией:\n— офлайн-режим и очередь изменений\n— дельта-синхронизация по since\n— мягкое удаление, чтобы корзина переживала переустановку\n— конфликты через version (server wins)\n\nСтек: ASP.NET Core + PostgreSQL в Docker, клиент — локальная БД.',5,6*D,5*H),
+              mk('Docker: шпаргалка','docker compose up -d --build\ndocker compose logs -f api\ndocker exec -it notes-db psql -U postgres\n\nМиграции:\ndotnet ef database update\n\nПроверка живости:\ncurl -i http://localhost:5000/api/notes\n(без токена ожидаю 401)',2,4*D,26*H),
+              mk('Чек-лист релиза','[x] Контракт API зафиксирован (2026-10-29)\n[x] JWT + ротация refresh-токенов\n[x] 409 на конфликт версий\n[ ] Индексы по updatedAt\n[ ] Нагрузочный тест списка заметок\n[ ] README для команды',4,8*D,3*D),
+              mk('Рецепт сырников','500 г творога (сухой!)\n1 яйцо\n3 ст. л. муки + на подпыл\n2 ст. л. сахара, щепотка соли\n\nСлепить шайбочки, обвалять в муке, жарить на среднем огне по 3–4 минуты с каждой стороны. Подавать со сметаной и малиновым вареньем.',1,5*D,4*D),
+              mk('Книги на зиму','1. Клеппман — «Высоконагруженные приложения»\n2. Мартин — «Чистая архитектура»\n3. Остерхаут — «Философия проектирования ПО»\n4. Ле Гуин — «Левая рука Тьмы»',2,10*D,6*D),
+              mk('План спринта','Пн: ревью схемы БД\nВт: эндпоинт /notes/deleted\nСр: тесты на 409 Conflict\nЧт: синхронизация клиента\nПт: демо команде + ретро\n\nНе забыть: daily в 10:30.',3,3*D,8*H),
+              mk('Wi-Fi для гостей','SSID: Guest_Net\nПароль: citrus-2026\n\nСеть изолирована от домашней, скорость ограничена 20 Мбит.',1,9*D,9*D),
+              mk('Старая заметка','Черновик поста про синхронизацию. Перенёс всё в «Идеи для проекта».',4,12*D,2*D,true)
+            ]};
+            this.save();
+          },
+          err(status,error,message,details=null){ return {status,body:{statusCode:status,error,message,details}}; },
+          ok(status,body){ return {status,body:JSON.parse(JSON.stringify(body))}; },
+          issue(uid){
+            const at='demo-at-'+uuid(), rt='demo-rt-'+uuid(), ttl=S.settings.demo.ttl;
+            this.db.access[at]={uid,exp:Date.now()+ttl*1000};
+            this.db.refresh[rt]={uid,exp:Date.now()+7*864e5};
+            this.save(); return {accessToken:at,refreshToken:rt,expiresIn:ttl};
+          },
+          authUser(token){ if(!token)return null; const a=this.db.access[token];
+            if(!a||a.exp<Date.now())return null; return a.uid; },
+          dto(n){ return {id:n.id,title:n.title,content:n.content,isDeleted:n.isDeleted,createdAt:n.createdAt,updatedAt:n.updatedAt,version:n.version}; },
+          validTitle(t){ return typeof t==='string'&&t.trim().length>=1&&t.length<=200; },
+          async handle(method,path,body,token){
+            await sleep(S.settings.demo.latency+Math.random()*80);
+            const db=this.db, E=this.err.bind(this), OK=this.ok.bind(this);
+            const url=new URL('http://demo'+path), p=url.pathname, since=url.searchParams.get('since');
+            /* auth */
+            if(method==='POST'&&p==='/api/auth/register'){
+              const d=[]; const login=body?.login, pass=body?.password;
+              if(typeof login!=='string'||login.trim().length<3)d.push({field:'login',message:'Логин обязателен (минимум 3 символа)'});
+              if(typeof pass!=='string'||pass.length<8)d.push({field:'password',message:'Пароль должен содержать минимум 8 символов'});
+              if(d.length)return E(400,'ValidationError','Не удалось зарегистрировать пользователя',d);
+              if(db.users.some(u=>u.login===login.trim()))return E(409,'LoginAlreadyExists','Пользователь с таким логином уже существует');
+              const u={id:uuid(),login:login.trim(),password:pass}; db.users.push(u); this.save();
+              return OK(201,{id:u.id,login:u.login});
+            }
+            if(method==='POST'&&p==='/api/auth/login'){
+              if(!body||!body.login||!body.password)return E(400,'ValidationError','Пустое тело запроса',[{field:'login',message:'Логин обязателен'},{field:'password',message:'Пароль обязателен'}]);
+              const u=db.users.find(x=>x.login===body.login&&x.password===body.password);
+              if(!u)return E(401,'InvalidCredentials','Неверный логин или пароль');
+              return OK(200,this.issue(u.id));
+            }
+            if(method==='POST'&&p==='/api/auth/refresh'){
+              if(!body||!body.refreshToken)return E(400,'ValidationError','Пустое тело запроса',[{field:'refreshToken',message:'Токен обязателен'}]);
+              const r=db.refresh[body.refreshToken];
+              if(!r||r.exp<Date.now())return E(401,'InvalidRefreshToken','Сессия истекла. Войдите снова');
+              delete db.refresh[body.refreshToken]; // ротация: старый токен недействителен
+              return OK(200,this.issue(r.uid));
+            }
+            /* всё дальше требует токен */
+            const uid=this.authUser(token);
+            if(!uid)return E(401,'Unauthorized','Токен доступа истёк');
+            const checkSince=()=>{ if(since!==null&&isNaN(Date.parse(since)))return E(400,'ValidationError','Неверный формат даты и времени',[{field:'since',message:'Ожидается ISO 8601 UTC'}]); return null; };
+            if(method==='GET'&&p==='/api/notes'){
+              const se=checkSince(); if(se)return se;
+              let items=db.notes.filter(n=>n.uid===uid&&!n.isDeleted);
+              if(since)items=items.filter(n=>Date.parse(n.updatedAt)>Date.parse(since));
+              items.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+              return OK(200,{items:items.map(this.dto),totalCount:items.length});
+            }
+            if(method==='GET'&&p==='/api/notes/deleted'){
+              const se=checkSince(); if(se)return se;
+              let items=db.notes.filter(n=>n.uid===uid&&n.isDeleted);
+              if(since)items=items.filter(n=>Date.parse(n.updatedAt)>Date.parse(since));
+              return OK(200,{items:items.map(this.dto),totalCount:items.length});
+            }
+            if(method==='POST'&&p==='/api/notes'){
+              const d=[];
+              if(!this.validTitle(body?.title))d.push({field:'title',message:'Заголовок обязателен (1–200 символов)'});
+              if(body?.content!=null&&(typeof body.content!=='string'||body.content.length>100000))d.push({field:'content',message:'Текст не должен превышать 100 000 символов'});
+              if(d.length)return E(400,'ValidationError','Не удалось создать заметку',d);
+              const n={id:uuid(),uid,title:body.title,content:body.content??'',isDeleted:false,createdAt:nowIso(),updatedAt:nowIso(),version:1};
+              db.notes.push(n); this.save(); return OK(201,this.dto(n));
+            }
+            const m=p.match(/^\/api\/notes\/([0-9a-fA-F-]{36})$/);
+            if(m){
+              const n=db.notes.find(x=>x.id===m[1]&&x.uid===uid);
+              if(method==='GET'){ if(!n)return E(404,'NotFound','Заметка не найдена'); return OK(200,this.dto(n)); }
+              if(method==='PUT'){
+                if(!n||n.isDeleted)return E(404,'NotFound','Заметка не найдена');
+                const d=[];
+                if(!this.validTitle(body?.title))d.push({field:'title',message:'Заголовок обязателен (1–200 символов)'});
+                if(body?.content!=null&&(typeof body.content!=='string'||body.content.length>100000))d.push({field:'content',message:'Текст не должен превышать 100 000 символов'});
+                if(!Number.isInteger(body?.version)||body.version<1)d.push({field:'version',message:'Версия обязательна (целое ≥ 1)'});
+                if(d.length)return E(400,'ValidationError','Не удалось обновить заметку',d);
+                if(body.version!==n.version)return E(409,'Conflict','Заметка была изменена на сервере. Получите актуальную версию');
+                n.title=body.title; n.content=body.content??''; n.version++; n.updatedAt=nowIso();
+                this.save(); return OK(200,this.dto(n));
+              }
+              if(method==='DELETE'){
+                if(!n||n.isDeleted)return E(404,'NotFound','Заметка не найдена');
+                n.isDeleted=true; n.version++; n.updatedAt=nowIso();
+                this.save(); return OK(200,this.dto(n));
+              }
+            }
+            return E(404,'NotFound','Эндпоинт не найден');
+          },
+          /* инструменты стенда */
+          remoteEdit(targetId){
+            const uid=this.db.users.find(u=>u.login===(S.session?.login||'demo'))?.id;
+            let pool=this.db.notes.filter(n=>n.uid===uid&&!n.isDeleted);
+            let n=targetId?pool.find(x=>x.id===targetId):null;
+            if(!n)n=pool[Math.floor(Math.random()*pool.length)];
+            if(!n)return null;
+            n.content+='\n\n[правка с другого устройства · '+new Date().toLocaleTimeString('ru-RU')+']';
+            n.version++; n.updatedAt=nowIso(); this.save(); return this.dto(n);
+          },
+          remoteCreate(){
+            const uid=this.db.users.find(u=>u.login===(S.session?.login||'demo'))?.id;
+            const n={id:uuid(),uid,title:'Заметка с другого устройства',content:'Создана на сервере в '+new Date().toLocaleTimeString('ru-RU')+'.\nДолжна появиться в клиенте после фазы 1 синхронизации (pull).',isDeleted:false,createdAt:nowIso(),updatedAt:nowIso(),version:1};
+            this.db.notes.push(n); this.save(); return this.dto(n);
+          },
+          expireAccess(token){ if(token&&this.db.access[token]){this.db.access[token].exp=Date.now()-1000;this.save();return true;} return false; }
+};
+
+/* ---------- API-слой ---------- */
+function pushLog(e){ S.log.unshift(e); if(S.log.length>120)S.log.pop();
+          if(S.ui.screen==='app'){inv('strip'); if(S.settings.console.open&&S.settings.console.tab==='log')inv('console');} }
+async function realCall(method,path,body,token){
+          const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),12000);
+          try{
+            const headers={}; if(body)headers['Content-Type']='application/json; charset=utf-8';
+            if(token)headers['Authorization']='Bearer '+token;
+            const r=await fetch(S.settings.baseUrl.replace(/\/+$/,'')+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:ctl.signal});
+            const txt=await r.text(); let j=null;
+            try{j=txt?JSON.parse(txt):null}catch{j={statusCode:r.status,error:'InternalError',message:'Некорректный ответ сервера (не JSON)',details:null};}
+            return {status:r.status,body:j};
+          }catch(e){ return {status:0,body:{statusCode:0,error:'NetworkError',message:'Сервер недоступен. Проверьте, что контейнер запущен и CORS разрешён для этой страницы',details:null}}; }
+          finally{clearTimeout(to);}
+}
+const rawCall=(method,path,body,token)=>S.settings.mode==='demo'?Demo.handle(method,path,body,token):realCall(method,path,body,token);
+function apiError(res){ const e=new Error(res.body?.message||'Ошибка запроса');
+          e.status=res.status; e.code=res.body?.error||'Unknown'; e.details=res.body?.details; e.body=res.body; return e; }
+async function api(method,path,{body,auth=true,_retried=false}={}){
+          if(!netOnline()){ const e=new Error('Нет соединения'); e.status=0; e.code='OfflineError'; throw e; }
+          const token=auth?S.session?.accessToken:null;
+          const t0=performance.now();
+          const res=await rawCall(method,path,body,token);
+          const ms=Math.round(performance.now()-t0);
+          pushLog({id:uuid(),ts:Date.now(),method,path,status:res.status,ms,req:body||null,res:res.body});
+          S.net.reachable=res.status!==0; inv('banner','strip');
+          if(res.status===401&&auth&&res.body?.error==='Unauthorized'&&!_retried){
+            await ensureRefresh();
+            return api(method,path,{body,auth,_retried:true});
+          }
+          if(res.status===0||res.status>=400)throw apiError(res);
+          return res.body;
+}
+/* single-flight refresh: параллельные 401 ждут один запрос */
+let refreshP=null;
+function ensureRefresh(){ if(!refreshP)refreshP=doRefresh().finally(()=>{refreshP=null;}); return refreshP; }
+async function doRefresh(){
+          const rt=S.session?.refreshToken;
+          if(!rt){ expireSession('expired'); const e=new Error('Нет refresh-токена'); e.code='InvalidRefreshToken'; throw e; }
+          const t0=performance.now();
+          const res=await rawCall('POST','/api/auth/refresh',{refreshToken:rt},null);
+          pushLog({id:uuid(),ts:Date.now(),method:'POST',path:'/api/auth/refresh',status:res.status,ms:Math.round(performance.now()-t0),req:{refreshToken:rt.slice(0,14)+'…'},res:res.body});
+          if(res.status===200){
+            S.session.accessToken=res.body.accessToken; S.session.refreshToken=res.body.refreshToken;
+            S.session.expiresAt=Date.now()+res.body.expiresIn*1000;
+            persistSession(); inv('strip','console');
+            return res.body;
+          }
+          if(res.status===401){ expireSession('expired'); throw apiError(res); }
+          throw apiError(res); // сеть/5xx — сессию не рвём, повторим позже
+}
+
+/* ---------- сессии ---------- */
+function initSession(login,auth){
+          S.session={login,accessToken:auth.accessToken,refreshToken:auth.refreshToken,expiresAt:Date.now()+auth.expiresIn*1000};
+          persistSession();
+          S.data=Object.assign(defaultData(),LS.get(dataKey(login),{}));
+          S.ui.view='notes'; S.ui.search=''; S.ui.filter='all'; S.ui.bulk=false; S.ui.sel=new Set(); S.ui.drawer=null;
+          S.ui.screen='app'; renderScreen(); startTimers();
+          runSync('boot');
+}
+function expireSession(reason){
+          flushPendingDeletes(); persistNow();
+          const lastLogin=S.session?.login;
+          S.session=null; persistSession(); stopTimers();
+          S.ui.screen='auth'; S.ui.drawer=null; S.ui.modal=null; S.ui.authErr=null;
+          S.ui.authDraft=S.settings.mode==='demo'?{login:'demo',pass:'demo1234'}:{login:lastLogin||'',pass:''};
+          renderScreen();
+          if(reason==='expired')toast('danger','Сессия истекла','{sub}Войдите снова — refreshToken недействителен'.replace('{sub}','')?{sub:'refreshToken недействителен или отозван'}:{});
+}
+async function silentDemoLogin(){
+          const res=await api('POST','/api/auth/login',{body:{login:'demo',password:'demo1234'},auth:false});
+          initSession('demo',res);
+          if(!S.settings.seenWelcome){ S.settings.seenWelcome=true; saveSettings();
+            toast('info','Демо-режим: встроенный сервер',{sub:'Полная копия контракта API. Свой сервер (localhost:5000) подключается в панели «Стенд» внизу',ttl:8000}); }
+}
+
+/* ---------- очередь изменений ---------- */
+const qOf=lid=>S.data.queue.find(q=>q.localId===lid);
+function dropQueue(lid){ S.data.queue=S.data.queue.filter(q=>q.localId!==lid); }
+function upsertQueue(lid,type){
+          const ex=qOf(lid);
+          if(ex){ if(ex.type==='create'&&type==='update')return; if(type==='delete'&&ex.type==='create'){dropQueue(lid);return;} ex.type=type; ex.ts=Date.now(); }
+          else S.data.queue.push({id:uuid(),localId:lid,type,ts:Date.now(),attempts:0,lastError:null});
+}
+function noteStatus(n){
+          if(n.error)return'error';
+          if(n.localDeleted||n.pendingDelete)return'deleting';
+          if(qOf(n.localId)||!n.serverId)return'pending';
+          return'synced';
+}
+const statusLabel={synced:'синхронизировано',pending:'в очереди',error:'отклонено',deleting:'удаляется'};
+function applyServer(n,dto){
+          n.serverId=dto.id; n.createdAt=dto.createdAt; n.updatedAt=dto.updatedAt;
+          n.version=dto.version; n.isDeleted=dto.isDeleted;
+          n.sv={title:dto.title,content:dto.content};
+          n.title=dto.title; n.content=dto.content;
+          n.error=null; n.localDeleted=false; n.pendingDelete=false;
+}
+function insertFromServer(dto){
+          const n={localId:uuid(),serverId:null,title:'',content:'',sv:null,version:0,isDeleted:false,
+            createdAt:dto.createdAt,updatedAt:dto.updatedAt,error:null,localDeleted:false,pendingDelete:false};
+          applyServer(n,dto); S.data.notes[n.localId]=n;
+          if(!dto.isDeleted)S.data.order.unshift(n.localId);
+          return n;
+}
+const findByServerId=sid=>Object.values(S.data.notes).find(n=>n.serverId===sid);
+
+/* ---------- конфликты (server wins) ---------- */
+function resolveConflict(n,fresh,origin){
+          const mine={title:n.title,content:n.content};
+          applyServer(n,fresh); dropQueue(n.localId);
+          S.data.conflicts.unshift({id:uuid(),ts:Date.now(),title:fresh.title,serverVersion:fresh.version,mine,origin,serverId:fresh.id});
+          if(S.data.conflicts.length>10)S.data.conflicts.pop();
+          toast('warn','Конфликт версий: серверная версия победила (v'+fresh.version+')',
+            {sub:'«'+fresh.title+'» · ваша версия сохранена в журнале конфликтов',ttl:7000,
+             action:{label:'Моя версия',fn:()=>openConflictMine(S.data.conflicts[0].id)}});
+}
+function openConflictMine(cid){
+          const c=S.data.conflicts.find(x=>x.id===cid); if(!c)return;
+          S.ui.drawer={mode:'create',localId:null,draft:{title:c.title,content:c.mine.content},base:{title:'',content:''},json:false,confirm:false,
+            banner:{type:'warn',text:'Восстановление вашей версии после конфликта. На сервере сейчас v'+c.serverVersion+' — эта заметка будет создана как новая.'}};
+          inv('drawer');
+}
+
+/* ---------- синхронизация: Фаза 1 (pull) → Фаза 2 (push) ---------- */
+let syncDebounce=null,retryT=null;
+function scheduleSync(ms=900){ if(!S.session||!netOnline()||!S.settings.pushOnChange)return;
+          clearTimeout(syncDebounce); syncDebounce=setTimeout(()=>runSync('change'),ms); }
+async function runSync(trigger){
+          if(!S.session||S.sync.running)return;
+          if(!netOnline()){ if(trigger==='manual')toast('warn','Офлайн: изменения останутся в очереди',{sub:'Синхронизация запустится при появлении связи'}); return; }
+          clearTimeout(retryT); clearTimeout(syncDebounce);
+          S.sync.running=true; S.sync.phase='pull';
+          inv('strip','topbar','console','banner');
+          let pulled=0,updated=0,pushed=0,conflicts=0,removed=0;
+          try{
+            /* --- Фаза 1 --- */
+            const since=S.data.lastSyncAt;
+            const qs=since?('?since='+encodeURIComponent(since)):'';
+            const list=await api('GET','/api/notes'+qs);
+            let maxT=since?Date.parse(since):0;
+            S.data.serverCount=list.totalCount;
+            for(const dto of list.items){
+              maxT=Math.max(maxT,Date.parse(dto.updatedAt));
+              let n=findByServerId(dto.id);
+              if(!n){ insertFromServer(dto); pulled++; continue; }
+              if(dto.version>n.version){
+                if(qOf(n.localId)&&!n.isDeleted){ resolveConflict(n,dto,'pull'); conflicts++; }
+                else { applyServer(n,dto); updated++; }
+              } /* равные версии — пропустить */
+            }
+            const del=await api('GET','/api/notes/deleted'+qs);
+            for(const dto of del.items){
+              maxT=Math.max(maxT,Date.parse(dto.updatedAt));
+              let n=findByServerId(dto.id);
+              if(!n){ insertFromServer(dto); continue; }
+              if(qOf(n.localId)&&qOf(n.localId).type!=='delete'){ resolveConflict(n,dto,'pull-deleted'); conflicts++; }
+              else { applyServer(n,dto); dropQueue(n.localId); S.data.order=S.data.order.filter(x=>x!==n.localId); removed++; }
+            }
+            /* метка синхронизации — по часам сервера (max updatedAt − 1с), не по часам устройства */
+            if(maxT>0)S.data.lastSyncAt=isoZ(maxT-1000);
+            S.data.lastRunAt=nowIso();
+            persistNow(); inv('list','sidebar','drawer','toolbar');
+            /* --- Фаза 2 --- */
+            S.sync.phase='push'; inv('console','strip');
+            for(const q of [...S.data.queue]){
+              if(!netOnline())break;
+              const r=await pushItem(q);
+              if(r==='stop')break;
+              if(r==='pushed')pushed++;
+              if(r==='conflict')conflicts++;
+              if(r==='removed')removed++;
+            }
+            S.sync.lastSummary={ts:Date.now(),pulled,updated,pushed,conflicts,removed};
+            const total=pulled+updated+pushed+conflicts+removed;
+            if(trigger==='manual'||total>0){
+              if(total===0)toast('info','Всё актуально — изменений нет',{ttl:2600});
+              else toast('success','Синхронизация завершена',{sub:`получено ${pulled} · обновлено ${updated} · отправлено ${pushed}${conflicts?' · конфликтов '+conflicts:''}${removed?' · удалено '+removed:''}`,ttl:4200});
+            }
+          }catch(e){
+            if(e.code==='InvalidRefreshToken'){ /* сессия уже сброшена */ }
+            else if(e.status===0){ S.net.reachable=false;
+              if(trigger==='manual')toast('danger','Сервер недоступен',{sub:e.message});
+              if(S.data.queue.length)retryT=setTimeout(()=>runSync('retry'),30000);
+            }
+            else toast('danger','Ошибка синхронизации: '+e.message);
+          }finally{
+            S.sync.running=false; S.sync.phase=null;
+            persistNow(); inv('strip','topbar','console','list','sidebar','banner','drawer','toolbar');
+            if(S.data.queue.length&&netOnline()&&S.session&&S.net.reachable!==false)
+              retryT=setTimeout(()=>runSync('retry'),30000);
+          }
+}
+async function pushItem(q){
+          const n=S.data.notes[q.localId];
+          if(!n){ dropQueue(q.localId); return 'skip'; }
+          try{
+            if(q.type==='create'){
+              const dto=await api('POST','/api/notes',{body:{title:n.title,content:n.content}});
+              applyServer(n,dto); dropQueue(n.localId);
+              if(!S.data.order.includes(n.localId))S.data.order.unshift(n.localId);
+            }else if(q.type==='update'){
+              const dto=await api('PUT','/api/notes/'+n.serverId,{body:{title:n.title,content:n.content,version:n.version}});
+              applyServer(n,dto); dropQueue(n.localId);
+            }else if(q.type==='delete'){
+              const dto=await api('DELETE','/api/notes/'+n.serverId);
+              applyServer(n,dto); dropQueue(n.localId);
+              S.data.order=S.data.order.filter(x=>x!==n.localId);
+            }
+            persistNow(); inv('list','sidebar','drawer','console','strip','toolbar');
+            return 'pushed';
+          }catch(e){
+            if(e.code==='InvalidRefreshToken')return 'stop';
+            if(e.status===0||e.status>=500){ q.attempts++; q.lastError=e.message; persist(); inv('console'); return 'stop'; }
+            if(e.status===404&&(q.type==='update'||q.type==='delete')){
+              dropQueue(q.localId); delete S.data.notes[q.localId];
+              S.data.order=S.data.order.filter(x=>x!==n.localId);
+              if(S.ui.drawer?.localId===n.localId)S.ui.drawer=null;
+              persistNow(); inv('list','sidebar','drawer','toolbar');
+              toast('warn','Заметка не найдена на сервере — удалена локально',{sub:'«'+n.title+'»'});
+              return 'removed';
+            }
+            if(e.status===409&&q.type==='update'){
+              try{
+                const fresh=await api('GET','/api/notes/'+n.serverId);
+                resolveConflict(n,fresh,'push-409');
+                persistNow(); inv('list','sidebar','drawer','console','toolbar');
+                return 'conflict';
+              }catch(e2){
+                if(e2.status===404){ dropQueue(q.localId); delete S.data.notes[q.localId]; persistNow(); inv('list','sidebar','drawer'); return 'removed'; }
+                q.attempts++; q.lastError=e2.message; return 'stop';
+              }
+            }
+            if(e.status===400){
+              dropQueue(q.localId);
+              S.data.rejected.unshift({q:{...q},error:e.body,noteTitle:n.title,ts:Date.now()});
+              n.error=e.message;
+              persistNow(); inv('list','console','drawer','toolbar');
+              toast('danger','Сервер отклонил изменение (400)',{sub:e.message+' · заметка в списке «Отклонённые»',ttl:6000});
+              return 'skip';
+            }
+            q.attempts++; q.lastError=e.message; return 'stop';
+          }
+}
+
+/* ---------- CRUD ---------- */
+function createNote(title,content){
+          const n={localId:uuid(),serverId:null,title,content,sv:null,version:0,isDeleted:false,
+            createdAt:nowIso(),updatedAt:nowIso(),error:null,localDeleted:false,pendingDelete:false};
+          S.data.notes[n.localId]=n; S.data.order.unshift(n.localId);
+          upsertQueue(n.localId,'create');
+          persistNow(); inv('list','sidebar','toolbar','strip','console');
+          scheduleSync();
+          return n;
+}
+function saveNoteEdits(n,title,content){
+          n.title=title; n.content=content; n.error=null;
+          upsertQueue(n.localId,n.serverId?'update':'create');
+          persistNow(); inv('list','sidebar','drawer','toolbar','strip','console');
+          scheduleSync();
+}
+function revertNote(n){
+          if(n.sv){ n.title=n.sv.title; n.content=n.sv.content;
+            if(qOf(n.localId)?.type==='update')dropQueue(n.localId);
+            n.error=null;
+            toast('info','Локальные правки отменены — восстановлена серверная версия');
+          }else{ n.title=''; n.content=''; }
+          persistNow(); inv('list','drawer','toolbar','strip','console');
+}
+/* удаление с окном отмены: сначала оптимистично, DELETE — после таймера */
+const pendingDeletes=new Map(); let undoSeq=0;
+function deleteNotes(lids){
+          const group='g'+(++undoSeq); const snaps=[];
+          for(const lid of lids){
+            const n=S.data.notes[lid]; if(!n||n.isDeleted)continue;
+            snaps.push({lid,note:JSON.parse(JSON.stringify(n)),queue:qOf(lid)?{...qOf(lid)}:null,orderIdx:S.data.order.indexOf(lid)});
+            dropQueue(lid);
+            if(!n.serverId){ delete S.data.notes[lid]; S.data.order=S.data.order.filter(x=>x!==lid); }
+            else n.pendingDelete=true;
+            if(S.ui.drawer?.localId===lid)S.ui.drawer=null;
+            S.ui.sel.delete(lid);
+          }
+          if(!snaps.length)return;
+          const timer=setTimeout(()=>commitDeleteGroup(group),6000);
+          pendingDeletes.set(group,{snaps,timer});
+          persistNow(); inv('list','sidebar','drawer','toolbar','strip','console');
+          const label=snaps.length===1?'Заметка удалена':'Удалено заметок: '+snaps.length;
+          toast('warn',label,{sub:'DELETE уйдёт на сервер через 6 секунд',ttl:6000,
+            action:{label:'Отменить',fn:()=>undoDeleteGroup(group)}});
+}
+function commitDeleteGroup(group){
+          const g=pendingDeletes.get(group); if(!g)return; pendingDeletes.delete(group);
+          for(const s of g.snaps){ const n=S.data.notes[s.lid];
+            if(n){ n.pendingDelete=false; n.localDeleted=true; upsertQueue(s.lid,'delete'); } }
+          persistNow(); inv('list','sidebar','toolbar','strip','console');
+          scheduleSync(500);
+}
+function undoDeleteGroup(group){
+          const g=pendingDeletes.get(group); if(!g)return;
+          clearTimeout(g.timer); pendingDeletes.delete(group);
+          for(const s of g.snaps){
+            S.data.notes[s.lid]=s.note;
+            if(s.queue)S.data.queue.push(s.queue);
+            if(s.orderIdx>=0&&!S.data.order.includes(s.lid))S.data.order.splice(s.orderIdx,0,s.lid);
+          }
+          persistNow(); inv('list','sidebar','toolbar','strip','console');
+          toast('success','Удаление отменено');
+}
+function flushPendingDeletes(){ for(const g of [...pendingDeletes.keys()])commitDeleteGroup(g); }
+function purgeLocal(lid){
+          const n=S.data.notes[lid]; if(!n)return;
+          delete S.data.notes[lid]; S.data.order=S.data.order.filter(x=>x!==lid);
+          if(S.ui.drawer?.localId===lid)S.ui.drawer=null;
+          persistNow(); inv('list','sidebar','drawer','toolbar');
+          toast('info','Копия убрана с устройства',{sub:'На сервере заметка остаётся в корзине. Вернётся после «Полной синхронизации»'});
+}
+async function pullNote(lid){
+          const n=S.data.notes[lid]; if(!n?.serverId)return;
+          try{
+            const dto=await api('GET','/api/notes/'+n.serverId);
+            const d=S.ui.drawer;
+            if(d&&d.localId===lid&&drawerDirty()){
+              applyServerKeepDraft(n,dto);
+              d.banner={type:'warn',text:'На сервере новая версия (v'+dto.version+'). Ваш черновик сохранён — при сохранении отправится поверх неё.'};
+            }else{ applyServer(n,dto); if(qOf(lid)?.type==='update')dropQueue(lid); }
+            persistNow(); inv('list','drawer','sidebar','toolbar','console');
+            toast('success','Получена актуальная версия с сервера (v'+dto.version+')');
+          }catch(e){
+            if(e.status===404){ purgeLocal(lid); toast('warn','На сервере заметка не найдена — копия убрана'); }
+            else if(e.code!=='InvalidRefreshToken')toast('danger','Не удалось получить заметку: '+e.message);
+          }
+}
+function applyServerKeepDraft(n,dto){
+          n.serverId=dto.id; n.createdAt=dto.createdAt; n.updatedAt=dto.updatedAt;
+          n.version=dto.version; n.isDeleted=dto.isDeleted; n.sv={title:dto.title,content:dto.content};
+}
+function noteDto(n){ return n.serverId?{id:n.serverId,title:n.sv?.title??n.title,content:n.sv?.content??n.content,
+          isDeleted:n.isDeleted,createdAt:n.createdAt,updatedAt:n.updatedAt,version:n.version}
+          :{localId:n.localId,title:n.title,content:n.content,status:'pending',note:'Заметка ещё не на сервере — временный локальный id'}; }
+
+/* ---------- выборка заметок для UI ---------- */
+function visibleNotes(){
+          const u=S.ui; let arr=Object.values(S.data.notes);
+          if(u.view==='trash')arr=arr.filter(n=>n.isDeleted||n.localDeleted);
+          else{
+            arr=arr.filter(n=>!n.isDeleted&&!n.localDeleted&&!n.pendingDelete);
+            if(u.filter==='pending')arr=arr.filter(n=>noteStatus(n)==='pending');
+            if(u.filter==='error')arr=arr.filter(n=>noteStatus(n)==='error');
+          }
+          const q=u.search.trim().toLowerCase();
+          if(q)arr=arr.filter(n=>n.title.toLowerCase().includes(q)||n.content.toLowerCase().includes(q));
+          const sorters={
+            upd_desc:(a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt),
+            upd_asc:(a,b)=>Date.parse(a.updatedAt)-Date.parse(b.updatedAt),
+            created_desc:(a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt),
+            title_asc:(a,b)=>a.title.localeCompare(b.title,'ru'),
+            ver_desc:(a,b)=>b.version-a.version,
+            manual:(a,b)=>{const ia=S.data.order.indexOf(a.localId),ib=S.data.order.indexOf(b.localId);
+              return (ia<0?1e9:ia)-(ib<0?1e9:ib);}
+          };
+          arr.sort(sorters[S.settings.sort]||sorters.upd_desc);
+          return arr;
+}
+
+/* ---------- рендер: инфраструктура ---------- */
+const dirty=new Set(); let flushRaf=null;
+function inv(...keys){ keys.forEach(k=>dirty.add(k)); if(!flushRaf)flushRaf=requestAnimationFrame(flushRender); }
+function flushRender(){ flushRaf=null; const keys=[...dirty]; dirty.clear();
+          for(const k of keys){ try{R[k]&&R[k]();}catch(e){console.error('render',k,e);} } }
+const R={};
+
+/* ---------- рендер: экран ---------- */
+function renderScreen(){
+          const root=$('#root');
+          if(S.ui.screen==='auth'){ root.innerHTML=authHTML(); bindAuthFocus(); }
+          else{
+            root.innerHTML=`
+            <div class="app">
+              <header id="topbar"></header>
+              <div id="netbanner"></div>
+              <div id="work">
+                <aside id="sidebar"></aside>
+                <main id="main"><div id="toolbar"></div><div id="listwrap"><div id="list"></div></div></main>
+                <section id="drawer" role="dialog" aria-label="Заметка"></section>
+              </div>
+              <div id="console">
+                <div id="conresize" title="Потяните, чтобы изменить высоту"></div>
+                <div id="constrip" data-action="console-toggle" role="button" aria-label="Консоль синхронизации"></div>
+                <div id="conbody"></div>
+              </div>
+            </div>`;
+            R.topbar();R.banner();R.sidebar();R.toolbar();R.list();R.drawer();R.console();R.strip();
+          }
+          renderToasts(); renderModal();
+}
+
+/* ---------- рендер: auth ---------- */
+function connHTML(ctx){
+          const demo=S.settings.mode==='demo';
+          const test=S.ui.connTest;
+          return `
+          <div class="ct">${icon('server',13)} Сервер</div>
+          <div class="seg" role="tablist">
+            <button class="${demo?'on':''}" data-action="mode-set" data-mode="demo" data-ctx="${ctx}">Демо-стенд</button>
+            <button class="${!demo?'on':''}" data-action="mode-set" data-mode="real" data-ctx="${ctx}">Свой сервер</button>
+          </div>
+          ${demo?`<div class="connmsg" style="color:var(--tx3)">${icon('zap',13)} Встроенный mock-сервер · латентность ${S.settings.demo.latency} мс · полный контракт API</div>`
+          :`<div class="connrow">
+              <input class="input mono" id="conn-url-${ctx}" data-input="conn-url" data-ctx="${ctx}" style="font-size:12.5px" value="${esc(S.settings.baseUrl)}" placeholder="http://localhost:5000" spellcheck="false">
+              <button class="btn btn-ghost btn-sm" data-action="conn-test" data-ctx="${ctx}">Проверить</button>
+            </div>
+            ${test?`<div class="connmsg" style="color:${test.ok?'var(--lime)':'var(--rose)'}">${icon(test.ok?'check':'alert',13)} ${esc(test.msg)}</div>`:''}
+            <div class="connmsg" style="color:var(--tx3)">${icon('info',13)} Сервер должен разрешать CORS для origin этой страницы</div>`}`;
+}
+function authHTML(){
+          const u=S.ui, tab=u.authTab, reg=tab==='register', demo=S.settings.mode==='demo';
+          const err=u.authErr;
+          const fe=f=>err?.fields?.[f];
+          return `
+          <div class="auth">
+            <div class="auth-left">
+              <div class="brandrow">
+                <div class="brandmark">${icon('logo',26)}</div>
+                <div><div class="wordmark">Sync<em>Notes</em></div><div class="brandsub">client v1.0 · contract 2026-10-29</div></div>
+              </div>
+              <h1>Заметки, которые <span>переживут офлайн</span></h1>
+              <p class="lead">Клиент к REST API на ASP.NET Core + PostgreSQL. Локальная база, очередь изменений и дельта-синхронизация — сервер остаётся источником истины.</p>
+              <div class="diagram">
+                <svg viewBox="0 0 460 190" width="100%" role="img" aria-label="Схема обмена клиента и сервера">
+                  <rect x="14" y="52" width="112" height="86" rx="13" fill="#F5EEDF"/>
+                  <rect x="26" y="68" width="70" height="7" rx="3.5" fill="#221B0F" opacity=".8"/>
+                  <rect x="26" y="84" width="88" height="5" rx="2.5" fill="#6B6250" opacity=".5"/>
+                  <rect x="26" y="96" width="80" height="5" rx="2.5" fill="#6B6250" opacity=".5"/>
+                  <rect x="26" y="108" width="86" height="5" rx="2.5" fill="#6B6250" opacity=".5"/>
+                  <text x="70" y="158" text-anchor="middle" fill="#9AA3C7" font-size="11" font-family="JetBrains Mono,monospace">клиент · локальная БД</text>
+                  <rect x="334" y="52" width="112" height="86" rx="13" fill="#151C38" stroke="#3A3F6E"/>
+                  <rect x="348" y="66" width="84" height="16" rx="5" fill="#0C1020"/><circle cx="357" cy="74" r="3" fill="#A3E635"/>
+                  <rect x="348" y="90" width="84" height="16" rx="5" fill="#0C1020"/><circle cx="357" cy="98" r="3" fill="#22D3EE"/>
+                  <rect x="348" y="114" width="84" height="16" rx="5" fill="#0C1020"/><circle cx="357" cy="122" r="3" fill="#7C5CFF"/>
+                  <text x="390" y="158" text-anchor="middle" fill="#9AA3C7" font-size="11" font-family="JetBrains Mono,monospace">сервер · PostgreSQL</text>
+                  <line x1="140" y1="66" x2="320" y2="66" stroke="#3A3F6E" stroke-dasharray="4 5"/>
+                  <line x1="140" y1="95" x2="320" y2="95" stroke="#3A3F6E" stroke-dasharray="4 5"/>
+                  <line x1="140" y1="124" x2="320" y2="124" stroke="#3A3F6E" stroke-dasharray="4 5"/>
+                  <text x="230" y="58" text-anchor="middle" fill="#B9A6FF" font-size="9.5" font-family="JetBrains Mono,monospace">POST /auth/login</text>
+                  <text x="230" y="87" text-anchor="middle" fill="#22D3EE" font-size="9.5" font-family="JetBrains Mono,monospace">200 · accessToken + refreshToken</text>
+                  <text x="230" y="116" text-anchor="middle" fill="#A3E635" font-size="9.5" font-family="JetBrains Mono,monospace">GET /notes?since=…</text>
+                  <circle class="pkt" cx="142" cy="66" r="4" fill="#7C5CFF"/>
+                  <circle class="pktL" cx="318" cy="95" r="4" fill="#22D3EE" style="animation-delay:.8s"/>
+                  <circle class="pkt" cx="142" cy="124" r="4" fill="#A3E635" style="animation-delay:1.6s"/>
+                </svg>
+              </div>
+              <div class="features">
+                <div class="feat"><div class="fi" style="color:var(--violet)">${icon('key',17)}</div><div><b>JWT с ротацией</b><span>accessToken 30 минут · refreshToken 7 дней · один refresh в полёте</span></div></div>
+                <div class="feat"><div class="fi" style="color:var(--cyan)">${icon('cloud',17)}</div><div><b>Офлайн-очередь и дельты</b><span>pull → push, фильтр по since, мягкое удаление переживает переустановку</span></div></div>
+                <div class="feat"><div class="fi" style="color:var(--amber)">${icon('zap',17)}</div><div><b>Оптимистичная блокировка</b><span>version в каждом PUT · 409 Conflict · стратегия server wins</span></div></div>
+              </div>
+            </div>
+            <div class="auth-card">
+              <div class="authtabs">
+                <button class="${!reg?'on':''}" data-action="auth-tab" data-tab="login">Вход</button>
+                <button class="${reg?'on':''}" data-action="auth-tab" data-tab="register">Регистрация</button>
+              </div>
+              ${err?`<div class="auth-err">${icon('alert',15)}<div>${esc(err.message)}</div></div>`:''}
+              ${demo&&!reg?`<button class="demohint" data-action="demo-fill">${icon('zap',14)} Демо-доступ: <b class="mono">demo / demo1234</b> — нажмите, чтобы подставить</button>`:''}
+              <div class="field"><label>Логин</label>
+                <input class="input ${fe('login')?'err':''}" id="auth-login" data-input="auth-login" value="${esc(u.authDraft.login)}" placeholder="${reg?'минимум 3 символа':'ваш логин'}" autocomplete="username" spellcheck="false">
+                ${fe('login')?`<div class="fhint">${icon('alert',12)} ${esc(fe('login'))}</div>`:reg?`<div class="fhint" style="color:var(--tx3)">Минимум 3 символа</div>`:''}
+              </div>
+              <div class="field"><label>Пароль</label>
+                <div class="passwrap">
+                  <input class="input ${fe('password')?'err':''}" id="auth-pass" data-input="auth-pass" type="${u.authShowPass?'text':'password'}" value="${esc(u.authDraft.pass)}" placeholder="${reg?'минимум 8 символов':'пароль'}" autocomplete="${reg?'new-password':'current-password'}">
+                  <button class="btn-icon" data-action="auth-eye" aria-label="Показать пароль">${icon(u.authShowPass?'eyeoff':'eye',16)}</button>
+                </div>
+                ${fe('password')?`<div class="fhint">${icon('alert',12)} ${esc(fe('password'))}</div>`:reg?`<div class="fhint" style="color:var(--tx3)">Минимум 8 символов</div>`:''}
+              </div>
+              <button class="btn btn-primary" style="width:100%;justify-content:center;padding:12px" data-action="auth-submit" ${u.authLoading?'disabled':''}>
+                ${u.authLoading?icon('refresh',16,'spin'):icon(reg?'plus':'logout',16)}
+                ${reg?'Создать пользователя':'Войти'}
+              </button>
+              <div class="authconn" id="authconn">${connHTML('auth')}</div>
+              <div class="authfoot">application/json; charset=utf-8 · UUID v4 · ISO 8601 UTC</div>
+            </div>
+          </div>`;
+}
+function bindAuthFocus(){ setTimeout(()=>{ const el=$('#auth-login'); if(el&&!el.value)el.focus(); },80); }
+function renderAuth(){ if(S.ui.screen!=='auth')return;
+          const active=document.activeElement, aid=active?.id, pos=active?.selectionStart;
+          $('#root').innerHTML=authHTML();
+          if(aid){ const el=document.getElementById(aid); if(el){el.focus(); try{el.setSelectionRange(pos,pos)}catch{}} } }
+R.authconn=renderAuth;
+
+/* ---------- рендер: topbar / banner ---------- */
+R.topbar=function(){
+          const el=$('#topbar'); if(!el)return;
+          const demo=S.settings.mode==='demo', on=netOnline();
+          el.innerHTML=`
+            <button class="btn-icon" data-action="sidebar-open" aria-label="Меню" style="display:none" id="mobmenu">${icon('menu',18)}</button>
+            <div class="tb-brand"><div class="brandmark" style="width:34px;height:34px;border-radius:10px">${icon('logo',19)}</div>
+              <div><div class="wordmark">Sync<em>Notes</em></div><div class="brandsub">contract 2026-10-29</div></div></div>
+            <button class="modebadge ${demo?'demo':'real'}" data-action="open-stand" title="Настройки подключения">
+              ${icon(demo?'zap':'server',12)} ${demo?'ДЕМО-СТЕНД':esc(S.settings.baseUrl.replace(/^https?:\/\//,''))}
+            </button>
+            <button class="netled" data-action="sim-offline" title="Клик — симулировать офлайн">
+              <span class="led ${on?'on':'off'}"></span><span>${on?'online':'offline'}</span>
+            </button>
+            <div class="tb-spacer"></div>
+            ${S.data.queue.length?`<button class="qpill" data-action="open-queue" title="Очередь изменений">${icon('inbox',13)} ${S.data.queue.length}</button>`:''}
+            <button class="syncbtn" data-action="sync-now" title="Синхронизировать (Фаза 1 → Фаза 2)">
+              ${icon('refresh',16,S.sync.running?'spin':'')}
+              <span><span class="sl">${S.sync.running?(S.sync.phase==='pull'?'Получаю…':'Отправляю…'):'Синхронизация'}</span>
+              <span class="ss">${S.data.lastRunAt?rel(S.data.lastRunAt):'ещё не запускалась'}</span></span>
+            </button>
+            <button class="btn btn-primary btn-sm" data-action="new-note" style="padding:9px 14px">${icon('plus',15)} <span class="sl">Новая заметка</span></button>
+            <div class="userchip"><div class="avatar">${esc((S.session?.login||'?')[0])}</div><span class="ul">${esc(S.session?.login||'')}</span>
+              <button class="btn-icon" data-action="logout" aria-label="Выйти" title="Выйти">${icon('logout',15)}</button></div>
+            <button class="btn-icon" data-action="open-stand" aria-label="Настройки" title="Стенд и настройки">${icon('gear',17)}</button>`;
+          const mm=$('#mobmenu'); if(mm&&window.innerWidth<=960)mm.style.display='flex';
+};
+R.banner=function(){
+          const el=$('#netbanner'); if(!el)return;
+          if(!netOnline()){
+            el.innerHTML=`<div class="banner warn">${icon('wifioff',15)} Офлайн-режим — изменения сохраняются локально и уйдут на сервер при появлении связи. В очереди: ${S.data.queue.length}</div>`;
+          }else if(S.net.reachable===false){
+            el.innerHTML=`<div class="banner dead">${icon('alert',15)} Сервер недоступен — проверьте, что Docker-контейнер запущен и CORS разрешён.
+              <button class="btn btn-sm btn-ghost" data-action="sync-now" style="margin-left:auto">Повторить</button></div>`;
+          }else el.innerHTML='';
+};
+
+/* ---------- рендер: sidebar ---------- */
+R.sidebar=function(){
+          const el=$('#sidebar'); if(!el)return;
+          const all=Object.values(S.data.notes);
+          const cntNotes=all.filter(n=>!n.isDeleted&&!n.localDeleted&&!n.pendingDelete).length;
+          const cntPend=all.filter(n=>!n.isDeleted&&!n.localDeleted&&noteStatus(n)==='pending').length;
+          const cntErr=all.filter(n=>noteStatus(n)==='error').length;
+          const cntTrash=all.filter(n=>n.isDeleted||n.localDeleted).length;
+          const u=S.ui;
+          const nav=(view,filter,ic,label,cnt)=>{
+            const on=u.view===view&&(view==='trash'||u.filter===filter);
+            return `<button class="navitem ${on?'on':''}" data-action="nav" data-view="${view}" data-filter="${filter}">${icon(ic,16)} ${label}<span class="cnt">${cnt}</span></button>`;
+          };
+          el.classList.toggle('mobopen',u.mobSidebar);
+          el.innerHTML=`
+            <div class="sb-group"><div class="sb-title">Библиотека</div>
+              ${nav('notes','all','book','Все заметки',cntNotes)}
+              ${nav('notes','pending','inbox','В очереди',cntPend)}
+              ${cntErr?nav('notes','error','alert','Отклонённые',cntErr):''}
+              ${nav('trash','all','trash','Корзина',cntTrash)}
+            </div>
+            <div class="sb-group"><div class="sb-title">Сохранённые виды
+              <button class="btn-icon" style="padding:3px" data-action="view-save-open" title="Сохранить текущий поиск, фильтр и сортировку">${icon('plus',13)}</button></div>
+              ${u.viewSaving?`<div class="viewform"><input class="input" id="viewname" data-input="viewname" placeholder="Название вида…" maxlength="30"><button class="btn btn-soft btn-sm" data-action="view-save-ok">${icon('check',13)}</button></div>`:''}
+              ${S.data.views.length?S.data.views.map(v=>`
+                <button class="navitem" data-action="view-apply" data-id="${v.id}">${icon('filter',15)}
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(v.name)}</span>
+                  <span class="vdel" data-action="view-del" data-id="${v.id}" title="Удалить вид">${icon('x',12)}</span>
+                </button>`).join(''):`<div style="padding:4px 10px;font-size:11.5px;color:var(--tx3)">Вид = поиск + фильтр + сортировка</div>`}
+            </div>
+            <div class="sb-stats">
+              <div class="row"><span>локально</span><b>${all.length} зап.</b></div>
+              <div class="row"><span>на сервере</span><b>${S.data.serverCount}</b></div>
+              <div class="row"><span>очередь</span><b style="color:${S.data.queue.length?'var(--amber)':'var(--lime)'}">${S.data.queue.length}</b></div>
+              <div class="row"><span>lastSyncAt</span><b title="${esc(S.data.lastSyncAt||'')}">${S.data.lastSyncAt?rel(S.data.lastSyncAt):'—'}</b></div>
+              <button class="btn btn-ghost btn-sm" style="width:100%;justify-content:center;margin-top:8px" data-action="export-all">${icon('download',13)} Экспорт JSON</button>
+            </div>`;
+          if(u.viewSaving)setTimeout(()=>$('#viewname')?.focus(),30);
+};
+
+/* ---------- рендер: toolbar / list ---------- */
+const viewTitles={notes:'Все заметки',trash:'Корзина'};
+R.toolbar=function(){
+          const el=$('#toolbar'); if(!el)return;
+          const u=S.ui, trash=u.view==='trash';
+          const cnt=visibleNotes().length;
+          const sortOpts=[['upd_desc','Сначала изменённые'],['upd_asc','Сначала старые'],['created_desc','Сначала новые'],['title_asc','По заголовку А–Я'],['ver_desc','По версии ↓'],['manual','Мой порядок (локально)']];
+          const title=u.filter==='pending'&&!trash?'В очереди':u.filter==='error'&&!trash?'Отклонённые':viewTitles[u.view];
+          el.innerHTML=`
+            <div class="tb-row">
+              <div class="viewtitle">${title} <span class="chip chip-violet mono">${cnt}</span></div>
+              <div class="tb-spacer" style="flex:1"></div>
+              <div class="searchwrap">${icon('search',15)}<input class="input" id="search" data-input="search" value="${esc(u.search)}" placeholder="Поиск по заголовку и тексту…  ( / )"></div>
+              <select class="input" style="width:210px;flex:none" data-change="sort" aria-label="Сортировка">
+                ${sortOpts.map(([v,l])=>`<option value="${v}" ${S.settings.sort===v?'selected':''}>${l}</option>`).join('')}
+              </select>
+              <button class="laybtn ${S.settings.layout==='grid'?'on':''}" data-action="layout" data-l="grid" title="Плитка">${icon('grid',15)}</button>
+              <button class="laybtn ${S.settings.layout==='list'?'on':''}" data-action="layout" data-l="list" title="Список">${icon('list',15)}</button>
+              ${!trash?`<button class="btn btn-ghost btn-sm ${u.bulk?'btn-soft':''}" data-action="bulk-toggle">${icon('check',13)} ${u.bulk?'Готово':'Выбрать'}</button>`:''}
+            </div>
+            ${u.bulk&&!trash?`
+            <div class="bulkbar"><b>Выбрано: ${u.sel.size}</b>
+              <button class="btn btn-ghost btn-sm" data-action="bulk-all">${u.sel.size===cnt&&cnt>0?'Снять всё':'Выбрать все'}</button>
+              <button class="btn btn-danger btn-sm" data-action="bulk-del" ${u.sel.size?'':'disabled'}>${icon('trash',13)} Удалить</button>
+              <button class="btn btn-ghost btn-sm" data-action="bulk-export" ${u.sel.size?'':'disabled'}>${icon('download',13)} Экспорт</button>
+              <div style="flex:1"></div><button class="btn btn-ghost btn-sm" data-action="bulk-toggle">${icon('x',13)} Выйти</button>
+            </div>`
+            :!trash?`<div class="tb-row"><div class="fchips">
+              <button class="fchip ${u.filter==='all'?'on':''}" data-action="filter" data-f="all">Все</button>
+              <button class="fchip amber ${u.filter==='pending'?'on':''}" data-action="filter" data-f="pending">В очереди</button>
+              <button class="fchip rose ${u.filter==='error'?'on':''}" data-action="filter" data-f="error">Ошибки</button>
+              ${S.settings.sort==='manual'?`<span class="chip chip-cyan" style="align-self:center">${icon('info',11)} перетаскивайте карточки — порядок хранится локально</span>`:''}
+            </div></div>`:`
+            <div class="tb-row"><span class="chip chip-gray">${icon('info',11)} мягкое удаление · isDeleted: true · восстановление контрактом не предусмотрено</span></div>`}`;
+};
+R.list=function(){
+          const el=$('#list'); if(!el)return;
+          const u=S.ui, arr=visibleNotes(), q=u.search.trim(), trash=u.view==='trash';
+          const wrap=$('#listwrap'); const st=wrap?.scrollTop||0;
+          if(!arr.length){
+            let ic='book',h='Пока пусто',p='Создайте первую заметку — она сохранится локально и уйдёт на сервер при синхронизации.',btn=`<button class="btn btn-primary" data-action="new-note">${icon('plus',15)} Новая заметка</button>`;
+            if(q||u.filter!=='all'){ic='search';h='Ничего не найдено';p='Попробуйте изменить запрос или сбросить фильтры.';btn=`<button class="btn btn-ghost" data-action="reset-filters">${icon('x',14)} Сбросить фильтры</button>`;}
+            else if(trash){ic='trash';h='Корзина пуста';p='Удалённые заметки попадают сюда с пометкой isDeleted. Если вы были офлайн — сделайте полную синхронизацию.';btn=`<button class="btn btn-ghost" data-action="sync-full">${icon('refresh',14)} Полная синхронизация</button>`;}
+            el.innerHTML=`<div class="empty"><div class="eicon">${icon(ic,32)}</div><h3>${h}</h3><p>${p}</p>${btn}</div>`;
+            return;
+          }
+          const manual=S.settings.sort==='manual'&&!trash&&!u.bulk;
+          el.innerHTML=`<div class="notegrid ${S.settings.layout==='list'?'listmode':''}">`+arr.map((n,i)=>{
+            const stt=trash?(n.localDeleted?'deleting':'synced'):noteStatus(n);
+            const sel=u.sel.has(n.localId);
+            const chip=trash?(n.localDeleted?'<span class="chip chip-amber" style="padding:1px 8px;font-size:10px">удаление в очереди</span>':''):'';
+            return `<article class="note-card st-${stt} ${trash&&!n.localDeleted?'trashed':''} ${sel?'selected':''} ${u.bulk?'bulkmode':''}"
+              data-action="card-open" data-id="${n.localId}" tabindex="0" ${manual?'draggable="true"':''}
+              style="animation-delay:${Math.min(i*26,380)}ms">
+              <div class="spine"></div><div class="fold"></div>
+              ${trash&&!n.localDeleted?'<div class="trashstamp">КОРЗИНА</div>':''}
+              ${u.bulk&&!trash?`<button class="selbox ${sel?'on':''}" data-action="sel" data-id="${n.localId}" aria-label="Выбрать">${sel?icon('check',13):''}</button>`:''}
+              <h3>${hl(n.title,q)}</h3>
+              <p class="snippet">${hl(n.content,q)||'<i style="opacity:.5">пустая заметка</i>'}</p>
+              ${chip}
+              <footer><span>v${n.version||'—'}</span><span class="ft-date">· ${fmtDT(n.updatedAt)}</span>
+                <span class="st"><span class="sdot"></span>${trash?(n.localDeleted?'в очереди':'удалена'):statusLabel[stt]}</span></footer>
+              <div class="card-actions">
+                ${manual?`<button class="mv" data-action="card-move" data-id="${n.localId}" data-dir="-1" title="Выше">${icon('chevU',14)}</button>
+                <button class="mv" data-action="card-move" data-id="${n.localId}" data-dir="1" title="Ниже">${icon('chevD',14)}</button>`:''}
+                ${!trash?`<button data-action="card-del" data-id="${n.localId}" title="Удалить (с отменой)">${icon('trash',14)}</button>`:''}
+              </div>
+            </article>`;
+          }).join('')+'</div>';
+          if(wrap)wrap.scrollTop=st;
+};
+
+/* ---------- рендер: drawer ---------- */
+function drawerDirty(){ const d=S.ui.drawer; if(!d)return false;
+          if(d.mode==='create')return d.draft.title!==''||d.draft.content!=='';
+          const n=S.data.notes[d.localId]; if(!n)return false;
+          return d.draft.title!==n.title||d.draft.content!==n.content; }
+function openDrawer(lid){
+          const n=S.data.notes[lid]; if(!n)return;
+          const trash=n.isDeleted||n.localDeleted;
+          S.ui.drawer={mode:trash?'trash':'edit',localId:lid,draft:{title:n.title,content:n.content},base:{title:n.title,content:n.content},json:false,confirm:false,banner:null};
+          inv('drawer');
+          setTimeout(()=>{ const t=$('#dw-title'); if(t&&!trash)t.focus(); },320);
+}
+function openCreate(prefill){
+          S.ui.drawer={mode:'create',localId:null,draft:{title:prefill?.title||'',content:prefill?.content||''},base:{title:'',content:''},json:false,confirm:false,banner:prefill?.banner||null};
+          inv('drawer'); setTimeout(()=>$('#dw-title')?.focus(),320);
+}
+function closeDrawer(force){
+          const d=S.ui.drawer; if(!d)return;
+          if(!force&&drawerDirty()&&d.mode!=='trash'){ d.confirm=true; inv('drawer'); return; }
+          S.ui.drawer=null; inv('drawer');
+}
+R.drawer=function(){
+          const el=$('#drawer'); if(!el)return;
+          const d=S.ui.drawer;
+          el.classList.toggle('open',!!d);
+          if(!d){ el.innerHTML=''; return; }
+          const n=d.localId?S.data.notes[d.localId]:null;
+          if(d.localId&&!n){ S.ui.drawer=null; el.classList.remove('open'); el.innerHTML=''; return; }
+          const create=d.mode==='create', trash=d.mode==='trash';
+          const stt=n?noteStatus(n):'pending';
+          const tLen=d.draft.title.length, cLen=d.draft.content.length;
+          const valid=d.draft.title.trim().length>=1&&tLen<=200&&cLen<=100000;
+          const changed=drawerDirty();
+          const chipCls={synced:'chip-lime',pending:'chip-amber',error:'chip-rose',deleting:'chip-gray'}[stt];
+          const banner=d.banner?`<div class="dw-banner ${d.banner.type}">${icon('info',14)}<div>${esc(d.banner.text)}</div></div>`
+            :trash?`<div class="dw-banner rose">${icon('trash',14)}<div>Мягкое удаление: заметка хранится на сервере с <b class="mono">isDeleted: true</b>. Восстановление контрактом API не предусмотрено.</div></div>`
+            :create&&!netOnline()?`<div class="dw-banner warn">${icon('wifioff',14)}<div>Офлайн: заметка получит временный локальный UUID и уйдёт на сервер после подключения.</div></div>`
+            :n&&n.error?`<div class="dw-banner rose">${icon('alert',14)}<div>Сервер отклонил изменение: ${esc(n.error)}. Исправьте и сохраните снова, либо отмените правки.</div></div>`:'';
+          el.innerHTML=`<div class="dw-inner">
+            <div class="dw-head">
+              <span class="chip ${chipCls}"><span class="dot"></span>${create?'новая заметка':trash?'в корзине':statusLabel[stt]}</span>
+              <span class="vbadge">v${n?.version||'—'}</span>
+              ${changed&&!trash?'<span class="dirtychip">'+icon('pen',11)+' черновик</span>':''}
+              <div style="flex:1"></div>
+              <button class="btn-icon" data-action="drawer-json" title="Показать JSON">${icon('terminal',16)}</button>
+              <button class="btn-icon" data-action="drawer-close" aria-label="Закрыть">${icon('x',17)}</button>
+            </div>
+            ${d.confirm?`<div class="dw-confirm">${icon('alert',14)} Несохранённые изменения!
+              <button class="btn btn-sm btn-primary" data-action="drawer-save">Сохранить</button>
+              <button class="btn btn-sm btn-danger-ghost" data-action="drawer-discard">Отбросить</button>
+              <button class="btn btn-sm btn-ghost" data-action="drawer-keep">Продолжить</button></div>`:''}
+            <div class="dw-body">
+              ${banner}
+              <input class="dw-title" id="dw-title" data-input="dw-title" value="${esc(d.draft.title)}" placeholder="Заголовок заметки…" maxlength="220" ${trash?'disabled':''}>
+              <div class="counters"><span id="cnt-title" class="${tLen>200?'over':tLen>180?'warn':''}">${tLen} / 200</span>
+                ${!trash?'<span>Ctrl+S — сохранить</span>':''}</div>
+              <textarea class="dw-content" id="dw-content" data-input="dw-content" placeholder="Текст заметки… Поддерживается до 100 000 символов." ${trash?'disabled':''}>${esc(d.draft.content)}</textarea>
+              <div class="counters"><span id="cnt-content" class="${cLen>100000?'over':cLen>90000?'warn':''}">${cLen.toLocaleString('ru-RU')} / 100 000</span><span>${d.draft.content.split('\n').length} строк</span></div>
+              ${d.json?`<div class="dw-json">${esc(JSON.stringify(n?noteDto(n):{title:d.draft.title,content:d.draft.content},null,2))}</div>
+                <button class="btn btn-ghost btn-sm" data-action="drawer-copy">${icon('copy',13)} Копировать JSON</button>`:''}
+              ${n?`<div class="dw-meta">
+                <div class="mrow"><span>id</span><b>${esc(n.serverId||n.localId)}
+                  <button class="copybtn" data-action="copy-id" data-id="${n.localId}" title="Копировать id">${icon('copy',12)}</button></b></div>
+                ${!n.serverId?'<div class="mrow"><span></span><b style="color:var(--amber)">временный локальный id</b></div>':''}
+                <div class="mrow"><span>createdAt</span><b title="${esc(n.createdAt)}">${fmtDT(n.createdAt)}</b></div>
+                <div class="mrow"><span>updatedAt</span><b title="${esc(n.updatedAt)}">${fmtDT(n.updatedAt)}</b></div>
+                <div class="mrow"><span>version</span><b>${n.version||'—'} ${qOf(n.localId)?'· обновится после синхронизации':''}</b></div>
+                <div class="mrow"><span>isDeleted</span><b>${n.isDeleted}</b></div>
+              </div>`:''}
+            </div>
+            <div class="dw-foot">
+              ${trash?`
+                <button class="btn btn-ghost btn-sm" data-action="drawer-export">${icon('download',13)} Экспорт</button>
+                <button class="btn btn-ghost btn-sm" data-action="drawer-copy">${icon('copy',13)} JSON</button>
+                <div style="flex:1"></div>
+                ${n.localDeleted?'<span class="chip chip-amber">DELETE в очереди</span>':`<button class="btn btn-danger-ghost btn-sm" data-action="drawer-purge">${icon('x',13)} Убрать с устройства</button>`}
+              `:`
+                <button class="btn btn-primary" id="dw-save" data-action="drawer-save" ${valid&&(create||changed)?'':'disabled'}>
+                  ${icon(create?'plus':'save',15)} ${create?'Создать':'Сохранить'}</button>
+                ${!create&&changed?`<button class="btn btn-ghost btn-sm" data-action="drawer-revert">Отменить правки</button>`:''}
+                <div style="flex:1"></div>
+                ${!create&&n.serverId?`<button class="btn btn-ghost btn-sm" data-action="drawer-pull" title="GET /api/notes/{id}" ${netOnline()?'':'disabled'}>${icon('download',13)} С сервера</button>`:''}
+                ${!create?`<button class="btn btn-danger-ghost btn-sm" data-action="drawer-del">${icon('trash',13)}</button>`:''}
+              `}
+            </div>
+          </div>`;
+};
+
+/* ---------- рендер: console ---------- */
+function tokenClock(){
+          if(!S.session)return'—';
+          const left=Math.max(0,Math.round((S.session.expiresAt-Date.now())/1000));
+          if(left<=0)return'истёк';
+          return String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+}
+R.strip=function(){
+          const el=$('#constrip'); if(!el)return;
+          const on=netOnline();
+          el.innerHTML=`
+            <span class="seg-item"><span class="led ${on?(S.net.reachable===false?'dead':'on'):'off'}"></span><b>${on?(S.net.reachable===false?'нет связи':'online'):'offline'}</b></span>
+            <span class="seg-item">${icon('refresh',12,S.sync.running?'spin':'')} <b>${S.sync.running?(S.sync.phase==='pull'?'фаза 1 · pull':'фаза 2 · push'):(S.data.lastRunAt?'синхро '+rel(S.data.lastRunAt):'синхро —')}</b></span>
+            <span class="seg-item" style="color:${S.data.queue.length?'var(--amber)':''}">${icon('inbox',12)} очередь <b>${S.data.queue.length}</b></span>
+            <span class="seg-item opt">${icon('key',12)} access <b data-tokenclock>${tokenClock()}</b></span>
+            <span class="seg-item opt">${icon('terminal',12)} api <b>${S.log.length}</b></span>
+            <span class="hints"><kbd>/</kbd> поиск <kbd>N</kbd> новая <kbd>Ctrl+S</kbd> сохранить
+              ${icon(S.settings.console.open?'chevD':'chevU',14)}</span>`;
+};
+R.console=function(){
+          const con=$('#console'), body=$('#conbody'); if(!con||!body)return;
+          con.classList.toggle('open',S.settings.console.open);
+          con.style.setProperty('--conh',clamp(S.settings.console.h,170,Math.round(window.innerHeight*.62))+'px');
+          if(!S.settings.console.open){ body.innerHTML=''; return; }
+          const tab=S.settings.console.tab;
+          const tabs=[['sync','Синхронизация','refresh'],['queue','Очередь','inbox'],['log','Журнал API','terminal'],['stand','Стенд','gear']];
+          const st=body.querySelector('.conpane')?.scrollTop||0;
+          body.innerHTML=`
+            <div class="contabs">${tabs.map(([k,l,ic])=>`
+              <button class="contab ${tab===k?'on':''}" data-action="console-tab" data-tab="${k}">${icon(ic,13)} ${l}
+              ${k==='queue'&&S.data.queue.length?`<span class="n">${S.data.queue.length}</span>`:''}</button>`).join('')}
+              <div style="flex:1"></div>
+              <button class="btn-icon" data-action="console-toggle" aria-label="Свернуть">${icon('chevD',15)}</button>
+            </div>
+            <div class="conpane">${tab==='sync'?conSyncHTML():tab==='queue'?conQueueHTML():tab==='log'?conLogHTML():conStandHTML()}</div>`;
+          const pane=body.querySelector('.conpane'); if(pane)pane.scrollTop=st;
+};
+function conSyncHTML(){
+          const s=S.sync, sum=s.lastSummary;
+          const all=Object.values(S.data.notes);
+          return `
+          <div class="phasegrid">
+            <div class="phase ${s.phase==='pull'?'active':''}"><div class="ph-t">${icon('download',14)} Фаза 1 · Pull ${s.phase==='pull'?icon('refresh',13,'spin'):''}</div>
+              <div class="ph-d">GET /api/notes${S.data.lastSyncAt?'?since='+esc(S.data.lastSyncAt):''}<br>GET /api/notes/deleted${S.data.lastSyncAt?'?since=…':''}</div></div>
+            <div class="phase ${s.phase==='push'?'active':''}"><div class="ph-t">${icon('send',14)} Фаза 2 · Push ${s.phase==='push'?icon('refresh',13,'spin'):''}</div>
+              <div class="ph-d">очередь: POST → PUT (version) → DELETE<br>${S.data.queue.length} изменений ожидают отправки</div></div>
+          </div>
+          <div class="statgrid">
+            <div class="stat"><div class="sv" style="color:var(--cyan)">${all.length}</div><div class="sk">локально</div></div>
+            <div class="stat"><div class="sv" style="color:var(--violet)">${S.data.serverCount}</div><div class="sk">на сервере</div></div>
+            <div class="stat"><div class="sv" style="color:var(--amber)">${S.data.queue.length}</div><div class="sk">в очереди</div></div>
+            <div class="stat"><div class="sv" style="color:var(--rose)">${S.data.conflicts.length}</div><div class="sk">конфликтов</div></div>
+            <div class="stat"><div class="sv mono" style="color:var(--lime);font-size:15px;padding-top:4px" data-tokenclock>${tokenClock()}</div><div class="sk">access токен</div></div>
+          </div>
+          <div class="conrow">
+            <button class="btn btn-primary btn-sm" data-action="sync-now" ${s.running?'disabled':''}>${icon('refresh',13,s.running?'spin':'')} Синхронизировать</button>
+            <button class="btn btn-ghost btn-sm" data-action="sync-full" ${s.running?'disabled':''} title="Сбросить lastSyncAt и получить всё заново">${icon('download',13)} Полная синхронизация</button>
+            <button class="btn btn-ghost btn-sm" data-action="refresh-token" title="POST /api/auth/refresh — ротация токенов">${icon('key',13)} Обновить токен</button>
+            <span class="chip chip-gray mono">lastSyncAt: ${esc(S.data.lastSyncAt||'—')}</span>
+          </div>
+          <div class="conrow">
+            <label class="switch"><input type="checkbox" data-change="autosync" ${S.settings.autoSync?'checked':''}><span class="knob"></span><span class="swlabel">Автосинхронизация каждые 15 мин</span></label>
+            <label class="switch"><input type="checkbox" data-change="pushonchange" ${S.settings.pushOnChange?'checked':''}><span class="knob"></span><span class="swlabel">Отправлять после изменений</span></label>
+            <span class="chip chip-cyan">${icon('zap',11)} server wins · pull → push</span>
+          </div>
+          ${sum?`<div class="conrow"><span class="chip chip-gray mono">последний прогон: +${sum.pulled} новых · ${sum.updated} обн · ${sum.pushed} отпр · ${sum.conflicts} конфл · ${rel(new Date(sum.ts).toISOString())}</span></div>`:''}
+          ${S.data.conflicts.length?`<div class="sb-title" style="padding:0;margin:10px 0 8px">Журнал конфликтов (409 / server wins)</div>
+          <div class="conlist">${S.data.conflicts.map(c=>`
+            <div class="conflict-item">${icon('zap',14)}
+              <div style="flex:1;min-width:150px"><b>${esc(c.title)}</b><div class="mono" style="font-size:10.5px;color:var(--tx3)">${c.origin} · серверная v${c.serverVersion} победила · ${rel(new Date(c.ts).toISOString())}</div></div>
+              <button class="btn btn-ghost btn-sm" data-action="conflict-mine" data-id="${c.id}">${icon('pen',12)} Открыть мою версию</button>
+            </div>`).join('')}</div>`:''}`;
+}
+function conQueueHTML(){
+          const q=S.data.queue, rej=S.data.rejected;
+          return `
+          ${q.length?`<div class="conlist">${q.map(item=>{
+            const n=S.data.notes[item.localId];
+            const m={create:'POST',update:'PUT',delete:'DELETE'}[item.type];
+            return `<div class="qitem"><span class="qt ${m}">${m}</span>
+              <span class="qtitle">${esc(n?.title||'(удалена локально)')}</span>
+              <span class="qmeta">${item.type==='update'?'version: '+(n?.version??'—')+' · ':''}${rel(new Date(item.ts).toISOString())}${item.attempts?' · попыток: '+item.attempts:''}</span>
+              ${item.lastError?`<span class="chip chip-rose" style="font-size:10px">${esc(item.lastError)}</span>`:''}
+              <button class="btn btn-ghost btn-sm" data-action="queue-send" data-id="${item.id}" title="Отправить сейчас">${icon('send',12)}</button>
+              <button class="btn btn-ghost btn-sm" data-action="queue-drop" data-id="${item.id}" title="Убрать из очереди (локальные правки останутся)">${icon('x',12)}</button>
+            </div>`;}).join('')}</div>`
+          :`<div class="emptycon"><div class="okbig">${icon('check',24)}</div><b style="color:var(--tx2)">Очередь пуста — всё синхронизировано</b>
+            <span>Создайте или измените заметку офлайн, чтобы увидеть очередь в действии</span></div>`}
+          ${rej.length?`<div class="sb-title" style="padding:0;margin:16px 0 8px;color:var(--rose)">Отклонённые сервером (400)</div>
+          <div class="conlist">${rej.map(r=>`
+            <div class="qitem" style="border-color:rgba(255,84,112,.35)"><span class="qt DELETE">400</span>
+              <span class="qtitle">${esc(r.noteTitle)}</span>
+              <span class="qmeta">${esc(r.error?.message||'')}</span>
+              <button class="btn btn-ghost btn-sm" data-action="rej-retry" data-id="${r.q.id}">${icon('refresh',12)} Повторить</button>
+              <button class="btn btn-ghost btn-sm" data-action="rej-drop" data-id="${r.q.id}">${icon('x',12)} Откатить</button>
+            </div>`).join('')}</div>`:''}`;
+}
+function conLogHTML(){
+          const f=S.ui.logFilter.trim().toLowerCase();
+          const rows=S.log.filter(e=>!f||e.path.toLowerCase().includes(f)||e.method.toLowerCase().includes(f)||String(e.status).includes(f));
+          return `
+          <div class="conrow">
+            <div class="searchwrap" style="max-width:280px">${icon('search',14)}<input class="input" id="logfilter" data-input="logfilter" style="padding:7px 12px 7px 33px;font-size:12.5px" value="${esc(S.ui.logFilter)}" placeholder="Фильтр: метод, путь, код…"></div>
+            <span class="chip chip-gray mono">${rows.length} запросов</span>
+            <div style="flex:1"></div>
+            <button class="btn btn-ghost btn-sm" data-action="log-clear">${icon('trash',12)} Очистить</button>
+          </div>
+          ${rows.length?`<div class="conlist" id="logrows">${rows.map(e=>{
+            const sc=e.status===0?'s0':e.status<300?'s2':e.status===401||e.status===409?'s4':'s49';
+            const open=S.ui.logOpen===e.id;
+            const time=new Date(e.ts).toLocaleTimeString('ru-RU');
+            return `<div class="logrow">
+              <div class="lr-head" data-action="log-row" data-id="${e.id}">
+                <span class="m ${e.method}">${e.method}</span><span class="lp">${esc(e.path)}</span>
+                <span class="sc ${sc}">${e.status||'NET'}</span><span class="lt">${e.ms} мс · ${time}</span>
+              </div>
+              ${open?`<div class="lr-body">
+                ${e.req?`<pre><span class="pk">REQUEST <button class="copybtn" data-action="log-copy" data-id="${e.id}" data-part="req" title="Копировать">${icon('copy',11)}</button></span>${esc(JSON.stringify(e.req,null,2))}</pre>`:''}
+                <pre><span class="pk">RESPONSE <button class="copybtn" data-action="log-copy" data-id="${e.id}" data-part="res" title="Копировать">${icon('copy',11)}</button></span>${esc(JSON.stringify(e.res,null,2))}</pre>
+              </div>`:''}
+            </div>`;}).join('')}</div>`
+          :`<div class="emptycon">${icon('terminal',26)}<span>Журнал пуст — выполните любой запрос</span></div>`}`;
+}
+function conStandHTML(){
+          const demo=S.settings.mode==='demo';
+          return `<div class="standgrid">
+            <div class="standbox"><h4>${icon('server',14)} Подключение</h4>
+              ${connHTML('stand')}
+              <div class="conrow" style="margin-top:12px;margin-bottom:0">
+                <label class="switch"><input type="checkbox" data-change="simoffline" ${S.net.sim?'checked':''}><span class="knob"></span><span class="swlabel">Симулировать офлайн</span></label>
+              </div>
+              <div class="desc">Реальный сервер: ASP.NET Core в Docker. Требуется CORS для origin этой страницы (для file:// — AllowAnyOrigin).</div>
+            </div>
+            ${demo?`
+            <div class="standbox"><h4>${icon('zap',14)} Демо-сервер</h4>
+              <div class="sliderrow"><span style="font-size:12px;color:var(--tx2);width:82px;flex:none">Латентность</span>
+                <input type="range" min="0" max="2000" step="20" value="${S.settings.demo.latency}" data-input="latency">
+                <span class="val" id="latval">${S.settings.demo.latency} мс</span></div>
+              <div class="conrow"><span style="font-size:12px;color:var(--tx2)">TTL accessToken</span>
+                <select class="input" style="width:150px;padding:6px 30px 6px 10px;font-size:12px" data-change="ttl">
+                  <option value="1800" ${S.settings.demo.ttl===1800?'selected':''}>30 минут</option>
+                  <option value="120" ${S.settings.demo.ttl===120?'selected':''}>2 минуты</option>
+                  <option value="30" ${S.settings.demo.ttl===30?'selected':''}>30 секунд</option>
+                </select></div>
+              <div class="desc">TTL применяется при следующей выдаче токена (login / refresh). Поставьте 30 секунд и наблюдайте авто-refresh в журнале API.</div>
+            </div>
+            <div class="standbox"><h4>${icon('cloud',14)} Симуляция событий</h4>
+              <div class="benchbtns">
+                <button class="btn btn-ghost btn-sm" data-action="stand-remote-edit">${icon('pen',13)} Правка на сервере</button>
+                <button class="btn btn-ghost btn-sm" data-action="stand-remote-new">${icon('plus',13)} Заметка на сервере</button>
+                <button class="btn btn-ghost btn-sm" data-action="stand-expire">${icon('key',13)} Просрочить access</button>
+                <button class="btn btn-danger-ghost btn-sm" data-action="stand-reset">${icon('refresh',13)} Сбросить демо</button>
+              </div>
+              <div class="desc">«Правка на сервере» меняет открытую заметку (или случайную) — bumps version. Отредактируйте её локально и синхронизируйтесь, чтобы увидеть конфликт и стратегию server wins.</div>
+            </div>`:`
+            <div class="standbox"><h4>${icon('key',14)} Токены</h4>
+              <div class="conrow"><span class="chip chip-cyan mono">access: <b data-tokenclock>${tokenClock()}</b></span></div>
+              <button class="btn btn-ghost btn-sm" data-action="refresh-token">${icon('refresh',13)} Refresh сейчас (ротация)</button>
+              <div class="desc">accessToken хранится только в памяти вкладки. refreshToken — в localStorage, используется исключительно для /api/auth/refresh. При каждом refresh старый токен отзывается.</div>
+            </div>`}
+            <div class="standbox"><h4>${icon('download',14)} Данные</h4>
+              <div class="benchbtns">
+                <button class="btn btn-ghost btn-sm" data-action="export-all">${icon('download',13)} Экспорт всех</button>
+                <button class="btn btn-danger-ghost btn-sm" data-action="stand-wipe">${icon('trash',13)} Стереть локальную БД</button>
+              </div>
+              <div class="desc">Экспорт отдаёт NotesListResponse: { items, totalCount }. Стирание локальной базы не трогает сервер — данные вернутся после полной синхронизации.</div>
+            </div>
+          </div>`;
+}
+
+/* ---------- toasts / modal render ---------- */
+function renderToasts(){
+          const el=$('#toasts'); if(!el)return;
+          el.innerHTML=S.ui.toasts.map(t=>{
+            const ic={info:'info',success:'check',warn:'alert',danger:'alert'}[t.type];
+            return `<div class="toast ${t.type}" id="${t.id}">
+              <span class="ti">${icon(ic,16)}</span>
+              <div class="tm">${esc(t.msg)}${t.sub?`<small>${esc(t.sub)}</small>`:''}</div>
+              ${t.action?`<button class="ta" data-action="toast-act" data-id="${t.id}">${esc(t.action.label)}</button>`:''}
+              <button class="tx" data-action="toast-x" data-id="${t.id}" aria-label="Закрыть">${icon('x',13)}</button>
+              <div class="tp" style="animation-duration:${t.ttl}ms"></div>
+            </div>`;}).join('');
+          el.querySelectorAll('.toast').forEach(node=>{
+            node.addEventListener('mouseenter',()=>{ const t=S.ui.toasts.find(x=>x.id===node.id); if(t){clearTimeout(t.timer); const p=node.querySelector('.tp'); if(p)p.style.animationPlayState='paused';} });
+            node.addEventListener('mouseleave',()=>{ const t=S.ui.toasts.find(x=>x.id===node.id); if(t){t.timer=setTimeout(()=>dismissToast(t.id),1800); const p=node.querySelector('.tp'); if(p)p.style.animationPlayState='running';} });
+          });
+}
+function confirmModal(title,text,okLabel,danger,onOk){
+          S.ui.modal={title,text,okLabel,danger,onOk}; renderModal();
+}
+function renderModal(){
+          const el=$('#modalroot'); const m=S.ui.modal;
+          if(!m){el.innerHTML='';return;}
+          el.innerHTML=`<div id="modal" data-action="modal-x">
+            <div class="modal-card" onclick="event.stopPropagation()">
+              <h3>${icon(m.danger?'alert':'info',18)} ${esc(m.title)}</h3>
+              <p>${esc(m.text)}</p>
+              <div class="mrow"><button class="btn btn-ghost" data-action="modal-x">Отмена</button>
+                <button class="btn ${m.danger?'btn-danger':'btn-primary'}" data-action="modal-ok">${esc(m.okLabel)}</button></div>
+            </div></div>`;
+}
+
+/* ---------- действия ---------- */
+const A={};
+A['auth-tab']=el=>{S.ui.authTab=el.dataset.tab;S.ui.authErr=null;renderAuth();};
+A['auth-eye']=()=>{S.ui.authShowPass=!S.ui.authShowPass;renderAuth();};
+A['demo-fill']=()=>{S.ui.authDraft={login:'demo',pass:'demo1234'};renderAuth();};
+A['auth-submit']=async()=>{
+          if(S.ui.authLoading)return;
+          const reg=S.ui.authTab==='register';
+          const login=S.ui.authDraft.login.trim(), pass=S.ui.authDraft.pass;
+          const fields={};
+          if(reg){ if(login.length<3)fields.login='Логин обязателен (минимум 3 символа)';
+            if(pass.length<8)fields.password='Пароль должен содержать минимум 8 символов'; }
+          else{ if(!login)fields.login='Логин обязателен'; if(!pass)fields.password='Пароль обязателен'; }
+          if(Object.keys(fields).length){S.ui.authErr={message:'Проверьте поля формы',fields};renderAuth();return;}
+          S.ui.authLoading=true; S.ui.authErr=null; renderAuth();
+          try{
+            if(reg){
+              await api('POST','/api/auth/register',{body:{login,password:pass},auth:false});
+              toast('success','Пользователь создан — выполняю вход');
+            }
+            const res=await api('POST','/api/auth/login',{body:{login,password:pass},auth:false});
+            S.ui.authLoading=false;
+            initSession(login,res);
+            toast('success','Добро пожаловать, '+login+'!',{sub:'Токены получены · запускаю синхронизацию',ttl:3200});
+          }catch(e){
+            S.ui.authLoading=false;
+            const fields={}; (e.details||[]).forEach(d=>{if(d.field)fields[d.field]=d.message;});
+            S.ui.authErr={message:e.code==='InvalidCredentials'?'Неверный логин или пароль':e.message,fields};
+            renderAuth();
+          }
+};
+A['mode-set']=el=>{
+          const mode=el.dataset.mode, ctx=el.dataset.ctx;
+          if(mode===S.settings.mode)return;
+          const apply=()=>{
+            flushPendingDeletes(); persistNow();
+            S.settings.mode=mode; saveSettings(); S.ui.connTest=null;
+            if(S.session){ S.session=null; persistSession(); stopTimers(); }
+            S.ui.screen='auth'; S.ui.authErr=null;
+            S.ui.authDraft=mode==='demo'?{login:'demo',pass:'demo1234'}:{login:'',pass:''};
+            if(mode==='demo')Demo.load();
+            renderScreen();
+            toast('info',mode==='demo'?'Включён демо-стенд':'Режим своего сервера',{sub:mode==='demo'?'Встроенный сервер с полным контрактом':'Укажите адрес и войдите под своим пользователем'});
+          };
+          if(S.session&&S.data.queue.length)
+            confirmModal('Несохранённые изменения','В очереди '+S.data.queue.length+' изменений. Они останутся в локальной базе этого сервера и отправятся при следующем входе.','Переключить',false,apply);
+          else apply();
+};
+A['conn-test']=async el=>{
+          const ctx=el.dataset.ctx;
+          const input=$('#conn-url-'+ctx);
+          const url=(input?.value||S.settings.baseUrl).trim().replace(/\/+$/,'');
+          if(ctx==='auth'||!S.session){S.settings.baseUrl=url||S.settings.baseUrl;saveSettings();}
+          S.ui.connTest={ok:false,msg:'Проверяю…'}; ctx==='auth'?renderAuth():inv('console');
+          const old=S.settings.baseUrl; S.settings.baseUrl=url;
+          const t0=performance.now();
+          const res=await realCall('GET','/api/notes',null,null);
+          S.settings.baseUrl=old;
+          const ms=Math.round(performance.now()-t0);
+          if(res.status===0)S.ui.connTest={ok:false,msg:'Недоступен: сеть / CORS / контейнер не запущен'};
+          else S.ui.connTest={ok:true,msg:'Сервер отвечает ('+res.status+' за '+ms+' мс)'+(res.status===401?' — 401 без токена, это нормально':'')};
+          saveSettings(); ctx==='auth'?renderAuth():inv('console');
+};
+A['sidebar-open']=()=>{S.ui.mobSidebar=!S.ui.mobSidebar;inv('sidebar');renderScrim();};
+A['nav']=el=>{S.ui.view=el.dataset.view;S.ui.filter=el.dataset.filter||'all';S.ui.bulk=false;S.ui.sel=new Set();S.ui.mobSidebar=false;
+          inv('sidebar','toolbar','list');renderScrim();};
+A['filter']=el=>{S.ui.filter=el.dataset.f;inv('toolbar','list','sidebar');};
+A['reset-filters']=()=>{S.ui.search='';S.ui.filter='all';inv('toolbar','list','sidebar');};
+A['layout']=el=>{S.settings.layout=el.dataset.l;saveSettings();inv('toolbar','list');};
+A['new-note']=()=>openCreate();
+A['card-open']=el=>{ if(S.ui.bulk&&S.ui.view!=='trash'){A['sel'](el);return;} openDrawer(el.dataset.id); };
+A['sel']=el=>{ const id=el.dataset.id; S.ui.sel.has(id)?S.ui.sel.delete(id):S.ui.sel.add(id); inv('list','toolbar'); };
+A['bulk-toggle']=()=>{S.ui.bulk=!S.ui.bulk;S.ui.sel=new Set();inv('toolbar','list');};
+A['bulk-all']=()=>{ const arr=visibleNotes();
+          if(S.ui.sel.size===arr.length)S.ui.sel=new Set(); else S.ui.sel=new Set(arr.map(n=>n.localId));
+          inv('toolbar','list'); };
+A['bulk-del']=()=>{ const ids=[...S.ui.sel]; S.ui.bulk=false; deleteNotes(ids); inv('toolbar'); };
+A['bulk-export']=()=>{ const items=[...S.ui.sel].map(id=>noteDto(S.data.notes[id])).filter(Boolean);
+          download('syncnotes-selected.json',JSON.stringify({items,totalCount:items.length},null,2));
+          toast('success','Экспортировано заметок: '+items.length); };
+A['card-del']=el=>deleteNotes([el.dataset.id]);
+A['card-move']=el=>{
+          const id=el.dataset.id, dir=+el.dataset.dir;
+          const arr=visibleNotes().map(n=>n.localId);
+          const i=arr.indexOf(id), j=i+dir;
+          if(j<0||j>=arr.length)return;
+          [arr[i],arr[j]]=[arr[j],arr[i]];
+          const rest=S.data.order.filter(x=>!arr.includes(x));
+          S.data.order=[...arr,...rest];
+          persist(); inv('list');
+};
+A['view-save-open']=()=>{S.ui.viewSaving=true;inv('sidebar');};
+A['view-save-ok']=()=>{
+          const name=($('#viewname')?.value||'').trim()||('Вид '+(S.data.views.length+1));
+          S.data.views.push({id:uuid(),name,view:S.ui.view,search:S.ui.search,filter:S.ui.filter,sort:S.settings.sort});
+          S.ui.viewSaving=false; persist(); inv('sidebar');
+          toast('success','Вид «'+name+'» сохранён');
+};
+A['view-apply']=el=>{
+          const v=S.data.views.find(x=>x.id===el.dataset.id); if(!v)return;
+          S.ui.view=v.view;S.ui.search=v.search;S.ui.filter=v.filter;S.settings.sort=v.sort;
+          S.ui.mobSidebar=false; saveSettings();
+          inv('sidebar','toolbar','list'); renderScrim();
+          toast('info','Применён вид «'+v.name+'»',{ttl:2200});
+};
+A['view-del']=el=>{
+          S.data.views=S.data.views.filter(x=>x.id!==el.dataset.id);
+          persist(); inv('sidebar');
+};
+A['sync-now']=()=>runSync('manual');
+A['sync-full']=()=>{ S.data.lastSyncAt=null; persist(); toast('info','Полная синхронизация: lastSyncAt сброшен',{ttl:2600}); runSync('manual'); };
+A['refresh-token']=async()=>{
+          try{ await ensureRefresh(); toast('success','Токены обновлены (ротация выполнена)',{sub:'Старый refreshToken отозван — новый сохранён'}); inv('console','strip'); }
+          catch(e){ if(e.code!=='InvalidRefreshToken')toast('danger','Не удалось обновить токен: '+e.message); }
+};
+A['logout']=()=>{
+          flushPendingDeletes(); persistNow();
+          const doIt=()=>{ expireSession(null); toast('info','Вы вышли',{sub:'Локальные данные сохранены на устройстве для следующего входа'}); };
+          if(S.data.queue.length)confirmModal('Несохранённые изменения','В очереди '+S.data.queue.length+' изменений — они не отправлены на сервер. Остаться в локальной базе и уйти?','Выйти',false,doIt);
+          else doIt();
+};
+A['open-stand']=()=>{S.settings.console.open=true;S.settings.console.tab='stand';saveSettings();inv('console','strip');};
+A['open-queue']=()=>{S.settings.console.open=true;S.settings.console.tab='queue';saveSettings();inv('console','strip');};
+A['console-toggle']=()=>{S.settings.console.open=!S.settings.console.open;saveSettings();inv('console','strip');};
+A['console-tab']=el=>{S.settings.console.tab=el.dataset.tab;S.settings.console.open=true;saveSettings();inv('console','strip');};
+A['sim-offline']=()=>{
+          S.net.sim=!S.net.sim;
+          inv('banner','topbar','strip','console','drawer');
+          if(netOnline()){ toast('success','Соединение восстановлено — запускаю синхронизацию'); runSync('online'); }
+          else toast('warn','Офлайн-режим включён',{sub:'Изменения будут копиться в очереди локально'});
+};
+A['drawer-close']=()=>closeDrawer();
+A['drawer-keep']=()=>{S.ui.drawer.confirm=false;inv('drawer');};
+A['drawer-discard']=()=>closeDrawer(true);
+A['drawer-save']=()=>{
+          const d=S.ui.drawer; if(!d)return;
+          const title=d.draft.title.trim(), content=d.draft.content;
+          if(!title||title.length>200||content.length>100000){toast('danger','Проверьте поля: заголовок 1–200, текст до 100 000 символов');return;}
+          d.confirm=false;
+          if(d.mode==='create'){
+            const n=createNote(title,content);
+            d.mode='edit'; d.localId=n.localId; d.draft={title:n.title,content:n.content}; d.base={...d.draft}; d.banner=null;
+            toast('success',netOnline()?'Заметка создана — отправляем на сервер':'Заметка сохранена локально (офлайн)',{sub:netOnline()?'POST /api/notes уйдёт в фазе 2':'В очереди · временный локальный id',ttl:3200});
+          }else{
+            const n=S.data.notes[d.localId]; if(!n)return;
+            saveNoteEdits(n,title,content);
+            d.base={title,content};
+            toast('success',netOnline()?'Изменения сохранены — отправляем (PUT, version '+n.version+')':'Изменения сохранены локально (офлайн)',{ttl:2600});
+          }
+          inv('drawer','list','toolbar','sidebar');
+};
+A['drawer-revert']=()=>{ const d=S.ui.drawer; const n=d?.localId?S.data.notes[d.localId]:null; if(!n)return;
+          revertNote(n); d.draft={title:n.title,content:n.content}; d.base={...d.draft}; inv('drawer'); };
+A['drawer-del']=()=>{ const d=S.ui.drawer; if(d?.localId)deleteNotes([d.localId]); };
+A['drawer-pull']=()=>{ const d=S.ui.drawer; if(d?.localId)pullNote(d.localId); };
+A['drawer-purge']=()=>{ const d=S.ui.drawer; if(d?.localId)purgeLocal(d.localId); };
+A['drawer-json']=()=>{ const d=S.ui.drawer; if(d){d.json=!d.json;inv('drawer');} };
+A['drawer-copy']=()=>{ const d=S.ui.drawer; if(!d)return;
+          const n=d.localId?S.data.notes[d.localId]:null;
+          copyText(JSON.stringify(n?noteDto(n):{title:d.draft.title,content:d.draft.content},null,2)); };
+A['drawer-export']=()=>{ const d=S.ui.drawer; const n=d?.localId?S.data.notes[d.localId]:null; if(!n)return;
+          download('note-'+(n.serverId||n.localId).slice(0,8)+'.json',JSON.stringify(noteDto(n),null,2));
+          toast('success','Заметка экспортирована в JSON'); };
+A['copy-id']=el=>{ const n=S.data.notes[el.dataset.id]; if(n)copyText(n.serverId||n.localId); };
+A['conflict-mine']=el=>openConflictMine(el.dataset.id);
+A['queue-send']=()=>runSync('manual');
+A['queue-drop']=el=>{
+          const q=S.data.queue.find(x=>x.id===el.dataset.id); if(!q)return;
+          dropQueue(q.localId);
+          const n=S.data.notes[q.localId];
+          if(n&&q.type==='delete'){n.localDeleted=false;n.pendingDelete=false;}
+          persist(); inv('console','list','strip','toolbar','sidebar');
+          toast('info','Изменение убрано из очереди',{sub:'Локальная запись осталась как есть'});
+};
+A['rej-retry']=el=>{
+          const i=S.data.rejected.findIndex(x=>x.q.id===el.dataset.id); if(i<0)return;
+          const r=S.data.rejected.splice(i,1)[0];
+          const n=S.data.notes[r.q.localId];
+          if(n){ n.error=null; S.data.queue.push({...r.q,attempts:0,lastError:null}); persist(); inv('console','list','toolbar'); runSync('manual'); }
+};
+A['rej-drop']=el=>{
+          const i=S.data.rejected.findIndex(x=>x.q.id===el.dataset.id); if(i<0)return;
+          const r=S.data.rejected.splice(i,1)[0];
+          const n=S.data.notes[r.q.localId];
+          if(n){ if(n.sv){n.title=n.sv.title;n.content=n.sv.content;} n.error=null; }
+          persist(); inv('console','list','drawer','toolbar');
+          toast('info','Изменение откатано к серверной версии');
+};
+A['log-clear']=()=>{S.log=[];S.ui.logOpen=null;inv('console','strip');};
+A['log-row']=el=>{S.ui.logOpen=S.ui.logOpen===el.dataset.id?null:el.dataset.id;inv('console');};
+A['log-copy']=el=>{ const e=S.log.find(x=>x.id===el.dataset.id); if(e)copyText(JSON.stringify(el.dataset.part==='req'?e.req:e.res,null,2)); };
+A['stand-remote-edit']=()=>{
+          const d=S.ui.drawer; const openNote=d?.localId?S.data.notes[d.localId]:null;
+          const dto=Demo.remoteEdit(openNote?.serverId||null);
+          if(!dto){toast('warn','Нет заметок для правки');return;}
+          toast('warn','На сервере изменена «'+dto.title+'» (v'+dto.version+')',{sub:'Ваша локальная копия устарела. Синхронизируйтесь — или отредактируйте локально, чтобы получить конфликт',ttl:6500,
+            action:{label:'Синхро',fn:()=>runSync('manual')}});
+};
+A['stand-remote-new']=()=>{
+          const dto=Demo.remoteCreate();
+          toast('info','На сервере создана «'+dto.title+'»',{sub:'Появится у клиента после фазы 1 (pull)',
+            action:{label:'Синхро',fn:()=>runSync('manual')}});
+};
+A['stand-expire']=()=>{
+          if(Demo.expireAccess(S.session?.accessToken)){
+            toast('warn','accessToken просрочен принудительно',{sub:'Следующий запрос получит 401 → автоматический refresh → повтор. Смотрите журнал API',ttl:6500,
+              action:{label:'Запрос',fn:()=>runSync('manual')}});
+            inv('strip','console');
+          }
+};
+A['stand-reset']=()=>confirmModal('Сбросить демо-данные?','Демо-сервер будет засеян заново, локальная база и очередь будут очищены. Действие необратимо.','Сбросить',true,async()=>{
+          flushPendingDeletes(); Demo.reset();
+          S.data=defaultData(); persistNow();
+          try{ await silentDemoLogin(); toast('success','Демо-данные сброшены и синхронизированы'); }
+          catch(e){ toast('danger','Ошибка сброса: '+e.message); }
+});
+A['stand-wipe']=()=>confirmModal('Стереть локальную базу?','Локальные заметки, очередь и виды будут удалены с этого устройства. Сервер не затрагивается — данные вернутся после полной синхронизации.','Стереть',true,()=>{
+          flushPendingDeletes(); S.data=defaultData(); persistNow();
+          inv('list','sidebar','toolbar','drawer','console','strip');
+          S.data.lastSyncAt=null; runSync('manual');
+});
+A['export-all']=()=>{
+          const items=Object.values(S.data.notes).filter(n=>n.serverId).map(noteDto);
+          download('syncnotes-export.json',JSON.stringify({items,totalCount:items.length},null,2));
+          toast('success','Экспортировано заметок: '+items.length,{sub:'Формат NotesListResponse: { items, totalCount }'});
+};
+A['toast-act']=el=>{ const fn=toastActions[el.dataset.id]; dismissToast(el.dataset.id); if(fn)fn(); };
+A['toast-x']=el=>dismissToast(el.dataset.id);
+A['modal-ok']=()=>{ const m=S.ui.modal; S.ui.modal=null; renderModal(); if(m?.onOk)m.onOk(); };
+A['modal-x']=()=>{ S.ui.modal=null; renderModal(); };
+A['scrim']=()=>{ S.ui.mobSidebar=false; inv('sidebar'); renderScrim(); };
+function renderScrim(){
+          let sc=$('#scrim');
+          if(S.ui.mobSidebar&&S.ui.screen==='app'){ if(!sc){sc=document.createElement('div');sc.id='scrim';sc.dataset.action='scrim';document.body.appendChild(sc);} }
+          else if(sc)sc.remove();
+}
+
+/* ---------- делегированные события ---------- */
+document.addEventListener('click',e=>{
+          const el=e.target.closest('[data-action]');
+          if(!el)return;
+          const fn=A[el.dataset.action];
+          if(fn){ if(el.dataset.action==='view-del')e.stopPropagation(); fn(el,e); }
+});
+const INP={
+          'search':el=>{S.ui.search=el.value;inv('list','sidebar');},
+          'logfilter':el=>{S.ui.logFilter=el.value;inv('console');},
+          'viewname':()=>{},
+          'auth-login':el=>{S.ui.authDraft.login=el.value;},
+          'auth-pass':el=>{S.ui.authDraft.pass=el.value;},
+          'conn-url':el=>{ if(el.dataset.ctx==='stand'&&!S.session){S.settings.baseUrl=el.value.trim();saveSettings();} },
+          'latency':el=>{S.settings.demo.latency=+el.value;saveSettings();const v=$('#latval');if(v)v.textContent=el.value+' мс';},
+          'dw-title':el=>{
+            const d=S.ui.drawer; if(!d)return; d.draft.title=el.value;
+            const c=$('#cnt-title'); if(c){c.textContent=el.value.length+' / 200';c.className=el.value.length>200?'over':el.value.length>180?'warn':'';}
+            updateDrawerSave();
+          },
+          'dw-content':el=>{
+            const d=S.ui.drawer; if(!d)return; d.draft.content=el.value;
+            const c=$('#cnt-content'); if(c){c.textContent=el.value.length.toLocaleString('ru-RU')+' / 100 000';c.className=el.value.length>100000?'over':el.value.length>90000?'warn':'';}
+            updateDrawerSave();
+          }
+};
+function updateDrawerSave(){
+          const d=S.ui.drawer; if(!d)return;
+          const btn=$('#dw-save'); if(!btn)return;
+          const valid=d.draft.title.trim().length>=1&&d.draft.title.length<=200&&d.draft.content.length<=100000;
+          btn.disabled=!(valid&&(d.mode==='create'||drawerDirty()));
+          const chip=document.querySelector('.dw-head .dirtychip');
+          const dirtyNow=drawerDirty();
+          if(dirtyNow&&!chip&&d.mode!=='trash'){ const h=document.querySelector('.dw-head .vbadge');
+            if(h)h.insertAdjacentHTML('afterend','<span class="dirtychip">'+icon('pen',11)+' черновик</span>'); }
+          if(!dirtyNow&&chip)chip.remove();
+}
+document.addEventListener('input',e=>{
+          const el=e.target.closest('[data-input]');
+          if(el&&INP[el.dataset.input])INP[el.dataset.input](el);
+});
+const CHG={
+          'sort':el=>{S.settings.sort=el.value;saveSettings();inv('toolbar','list');},
+          'ttl':el=>{S.settings.demo.ttl=+el.value;saveSettings();toast('info','TTL accessToken: '+(+el.value>=60?(+el.value/60)+' мин':el.value+' сек'),{sub:'Применится при следующей выдаче токена. Нажмите «Обновить токен»',ttl:4200});},
+          'autosync':el=>{S.settings.autoSync=el.checked;saveSettings();},
+          'pushonchange':el=>{S.settings.pushOnChange=el.checked;saveSettings();},
+          'simoffline':()=>A['sim-offline']()
+};
+document.addEventListener('change',e=>{
+          const el=e.target.closest('[data-change]');
+          if(el&&CHG[el.dataset.change])CHG[el.dataset.change](el);
+});
+document.addEventListener('keydown',e=>{
+          const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+          if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+            if(S.ui.drawer&&S.ui.drawer.mode!=='trash'){e.preventDefault();A['drawer-save']();}
+            return;
+          }
+          if(e.key==='Escape'){
+            if(S.ui.modal){A['modal-x']();return;}
+            if(S.ui.drawer){closeDrawer();return;}
+            if(S.ui.mobSidebar){A['scrim']();return;}
+            return;
+          }
+          if(S.ui.screen!=='app'||typing)return;
+          if(e.key==='/'){e.preventDefault();$('#search')?.focus();}
+          if(e.key.toLowerCase()==='n'||e.key.toLowerCase()==='т'){e.preventDefault();openCreate();}
+          if(e.key==='Enter'&&document.activeElement?.classList?.contains('note-card'))
+            openDrawer(document.activeElement.dataset.id);
+});
+/* drag & drop для «Моего порядка» */
+let dragId=null;
+document.addEventListener('dragstart',e=>{
+          const card=e.target.closest?.('.note-card'); if(!card||S.settings.sort!=='manual')return;
+          dragId=card.dataset.id; card.classList.add('dragging');
+          e.dataTransfer.effectAllowed='move'; try{e.dataTransfer.setData('text/plain',dragId);}catch{}
+});
+document.addEventListener('dragover',e=>{
+          if(!dragId)return;
+          const card=e.target.closest?.('.note-card'); if(!card||card.dataset.id===dragId)return;
+          e.preventDefault();
+          document.querySelectorAll('.note-card.dropbefore,.note-card.dropafter').forEach(c=>c.classList.remove('dropbefore','dropafter'));
+          const r=card.getBoundingClientRect();
+          card.classList.add(e.clientX<r.left+r.width/2?'dropbefore':'dropafter');
+});
+document.addEventListener('drop',e=>{
+          if(!dragId)return; e.preventDefault();
+          const card=e.target.closest?.('.note-card');
+          if(card&&card.dataset.id!==dragId){
+            const arr=visibleNotes().map(n=>n.localId);
+            const from=arr.indexOf(dragId); let to=arr.indexOf(card.dataset.id);
+            const r=card.getBoundingClientRect(); if(e.clientX>=r.left+r.width/2)to++;
+            arr.splice(from,1); if(from<to)to--; arr.splice(to,0,dragId);
+            const rest=S.data.order.filter(x=>!arr.includes(x));
+            S.data.order=[...arr,...rest]; persist(); inv('list');
+          }
+          cleanupDrag();
+});
+document.addEventListener('dragend',cleanupDrag);
+function cleanupDrag(){ dragId=null;
+          document.querySelectorAll('.note-card.dragging,.note-card.dropbefore,.note-card.dropafter')
+            .forEach(c=>c.classList.remove('dragging','dropbefore','dropafter')); }
+/* resize консоли */
+let resizing=false;
+document.addEventListener('pointerdown',e=>{
+          if(e.target.id==='conresize'&&S.settings.console.open){resizing=true;e.preventDefault();}
+});
+window.addEventListener('pointermove',e=>{
+          if(!resizing)return;
+          const h=clamp(window.innerHeight-e.top-42,170,Math.round(window.innerHeight*.62));
+          S.settings.console.h=h;
+          $('#console')?.style.setProperty('--conh',h+'px');
+});
+window.addEventListener('pointerup',()=>{ if(resizing){resizing=false;saveSettings();} });
+
+/* ---------- таймеры и системные события ---------- */
+const T={clock:null,rel:null,auto:null};
+function startTimers(){
+          stopTimers();
+          T.clock=setInterval(()=>{
+            document.querySelectorAll('[data-tokenclock]').forEach(el=>el.textContent=tokenClock());
+          },1000);
+          T.rel=setInterval(()=>{ if(S.session){inv('topbar','strip'); if(S.settings.console.open&&S.settings.console.tab==='sync')inv('console');} },30000);
+          T.auto=setInterval(()=>{ if(S.settings.autoSync&&S.session&&netOnline()&&!S.sync.running)runSync('timer'); },15*60*1000);
+}
+function stopTimers(){ Object.keys(T).forEach(k=>{clearInterval(T[k]);clearTimeout(T[k]);T[k]=null;});
+          clearTimeout(retryT); clearTimeout(syncDebounce); }
+window.addEventListener('online',()=>{ S.net.online=true; inv('banner','topbar','strip','console');
+          if(S.session){toast('success','Сеть появилась — синхронизация');runSync('online');} });
+window.addEventListener('offline',()=>{ S.net.online=false; inv('banner','topbar','strip','console','drawer');
+          if(S.session)toast('warn','Сеть пропала — работаем офлайн',{sub:'Изменения копятся в локальной очереди'}); });
+document.addEventListener('visibilitychange',()=>{
+          if(document.visibilityState==='visible'&&S.session&&netOnline()&&S.data.lastRunAt&&
+             Date.now()-Date.parse(S.data.lastRunAt)>15*60*1000)runSync('visible');
+});
+window.addEventListener('resize',()=>{ if(S.ui.screen==='app'){inv('topbar');if(S.settings.console.open)inv('console');} });
+window.addEventListener('beforeunload',()=>{ flushPendingDeletes(); persistNow(); });
+
+/* ---------- загрузка ---------- */
+async function boot(){
+          Demo.load();
+          renderScreen();
+          const stored=LS.get(sessKey(),null);
+          try{
+            if(S.settings.mode==='demo'){
+              if(stored?.refreshToken){
+                S.session={login:stored.login,accessToken:null,refreshToken:stored.refreshToken,expiresAt:0};
+                try{ const auth=await ensureRefresh(); initSession(stored.login,auth); return; }
+                catch(e){ if(e.code!=='InvalidRefreshToken'){/* сеть демо не падает */} }
+              }
+              await silentDemoLogin(); return;
+            }
+            /* реальный сервер */
+            if(stored?.refreshToken){
+              S.session={login:stored.login,accessToken:null,refreshToken:stored.refreshToken,expiresAt:0};
+              try{ const auth=await ensureRefresh(); initSession(stored.login,auth); return; }
+              catch(e){
+                if(e.code==='InvalidRefreshToken')return; // уже на экране входа
+                S.session=null;
+                S.ui.authDraft={login:stored.login,pass:''};
+                S.ui.authErr={message:'Не удалось восстановить сессию: '+e.message};
+                renderScreen(); return;
+              }
+            }
+            S.ui.authDraft={login:'',pass:''}; renderScreen();
+          }catch(e){
+            S.ui.screen='auth';
+            S.ui.authDraft=S.settings.mode==='demo'?{login:'demo',pass:'demo1234'}:{login:'',pass:''};
+            renderScreen();
+            toast('danger','Ошибка запуска: '+e.message);
+          }
+}
+boot();
+    </script>
+</body>
+</html>
+```
