@@ -27,6 +27,8 @@ services:
       ASPNETCORE_URLS: http://+:8080
 
       ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      Database__AutoMigrate: ${DATABASE_AUTO_MIGRATE:-true}
+      Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-}
 
       Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env}
     ports:

@@ -112,6 +112,44 @@ builder.Services.AddAuthorizationBuilder()
         .RequireAuthenticatedUser()
         .Build());
 
+var corsOriginsRaw = builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty;
+
+var corsOrigins = corsOriginsRaw
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(origin => origin.TrimEnd('/'))
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
+
+foreach (var origin in corsOrigins)
+{
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+        uri.AbsolutePath != "/" ||
+        !string.IsNullOrEmpty(uri.Query))
+    {
+        throw new InvalidOperationException(
+            $"Некорректный CORS origin: '{origin}'. Ожидаётся формат http(s)://host(:port).");
+    }
+}
+
+var corsEnabled = corsOrigins.Length > 0;
+
+if (corsEnabled)
+{
+    builder.Services.AddCors(options =>
+    {
+        options.AddDefaultPolicy(policy =>
+        {
+            policy
+                .WithOrigins(corsOrigins)
+                .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .WithHeaders("Content-Type", "Authorization")
+                .WithExposedHeaders("Location")
+                .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+        });
+    });
+}
+
 var app = builder.Build();
 
 await app.Services.InitializeInfrastructureAsync(app.Lifetime.ApplicationStopping);
@@ -175,6 +213,17 @@ app.Use(async (context, next) =>
         context.Request.Method,
         context.Request.Path);
 });
+
+if (corsEnabled)
+{
+    app.UseCors();
+}
+else
+{
+    app.Logger.LogWarning(
+        "CORS не настроен: Cors__AllowedOrigins пуст. Браузерные клиенты будут заблокированы.");
+}
+
 
 app.UseAuthentication();
 app.UseAuthorization();
